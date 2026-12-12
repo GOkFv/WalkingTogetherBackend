@@ -6,6 +6,8 @@ import com.walkingtogether.core.security.JwtService
 import com.walkingtogether.core.security.PasswordHasher
 import com.walkingtogether.features.auth.AuthService
 import com.walkingtogether.features.auth.ExposedAuthRepository
+import com.walkingtogether.features.participants.ExposedParticipantRepository
+import com.walkingtogether.features.participants.ParticipantService
 import com.walkingtogether.features.routes.ExposedRouteRepository
 import com.walkingtogether.features.routes.RouteService
 import com.walkingtogether.features.walks.ExposedWalkRepository
@@ -58,10 +60,11 @@ fun Application.configureHttp(
     healthCheck: () -> Boolean,
     routeService: RouteService = RouteService(ExposedRouteRepository()),
     walkService: WalkService = WalkService(ExposedWalkRepository()),
+    participantService: ParticipantService = ParticipantService(ExposedParticipantRepository()),
 ) {
     configureSerialization()
     configureHttpPlugins()
     configureStatusPages()
     configureSecurity(authService.jwtService)
-    configureRouting(authService, healthCheck, routeService, walkService)
+    configureRouting(authService, healthCheck, routeService, walkService, participantService)
 }

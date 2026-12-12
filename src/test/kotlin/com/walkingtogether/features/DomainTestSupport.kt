@@ -5,6 +5,9 @@ import com.walkingtogether.core.security.JwtService
 import com.walkingtogether.core.security.PasswordHasher
 import com.walkingtogether.features.auth.AuthService
 import com.walkingtogether.features.auth.InMemoryAuthRepository
+import com.walkingtogether.features.participants.InMemoryParticipantRepository
+import com.walkingtogether.features.participants.ParticipantRepository
+import com.walkingtogether.features.participants.ParticipantService
 import com.walkingtogether.features.routes.RouteRepository
 import com.walkingtogether.features.routes.RouteService
 import com.walkingtogether.features.walks.WalkRepository
@@ -36,6 +39,9 @@ fun ApplicationTestBuilder.installDomainApp(
     jwtService: JwtService,
     routeRepository: RouteRepository,
     walkRepository: WalkRepository,
+    // Defaults to an in-memory store sharing the route repository, so the routes/walks
+    // suites keep their single-call setup while participant tests inject their own.
+    participantRepository: ParticipantRepository = InMemoryParticipantRepository(routeRepository),
 ) {
     application {
         configureHttp(
@@ -48,6 +54,7 @@ fun ApplicationTestBuilder.installDomainApp(
             healthCheck = { true },
             routeService = RouteService(routeRepository, Dispatchers.Unconfined),
             walkService = WalkService(walkRepository, Dispatchers.Unconfined),
+            participantService = ParticipantService(participantRepository, Dispatchers.Unconfined),
         )
     }
 }

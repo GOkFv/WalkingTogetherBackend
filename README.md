@@ -1,7 +1,7 @@
 # 🚶 Walking Together Backend
 
 > **AI/DSH:** контекст и правила — [`AGENTS.md`](AGENTS.md), общий контекст — [`../AGENTS.md`](../AGENTS.md).
-> Актуальное состояние: Flyway V1/V2, env-конфиг, `/health`, 54 теста; доменные API — план.
+> Актуальное состояние: Flyway V1/V2, env-конфиг, `/health`, `/api/v1/routes` (+ участники), `/api/v1/walks`, 101 тест.
 
 Backend-сервер для мобильного приложения **Walking Together** — платформы для совместных прогулок, создания маршрутов и поиска спутников.
 
@@ -153,6 +153,7 @@ com.walkingtogether
 │   ├── models/                 # DTO + внутренний User
 │   └── table/Users.kt          # LongIdTable
 ├── features/routes             # /api/v1/routes + points (Exposed + сервис + DTO)
+├── features/participants       # /api/v1/routes/{id}/join + /participants (участники)
 ├── features/walks              # /api/v1/walks + track-points:batch
 ├── plugins                     # Security, Serialization, StatusPages, HttpPlugins, Routing
 └── resources
@@ -225,12 +226,30 @@ Header: `Authorization: Bearer JWT_TOKEN`
 | PUT | `/api/v1/routes/{id}` | обновить (владелец) |
 | PUT | `/api/v1/routes/{id}/points` | заменить точки (владелец) |
 | DELETE | `/api/v1/routes/{id}` | soft delete (владелец) |
+| POST | `/api/v1/routes/{id}/join` | вступить (идемпотентно: `201` новый, `200` повторный) |
+| DELETE | `/api/v1/routes/{id}/join` | выйти (идемпотентно `200`, если не участник) |
+| GET | `/api/v1/routes/{id}/participants` | участники: `{items, total, currentParticipants, maxParticipants}` |
 | POST | `/api/v1/walks` | начать прогулку |
 | GET | `/api/v1/walks` | история своих прогулок |
 | PATCH | `/api/v1/walks/{id}/finish` | завершить прогулку |
 | POST | `/api/v1/walks/{id}/track-points:batch` | батч GPS-точек (≤500, дедуп) |
 
 Чужой ресурс → `403`, отсутствующий → `404`, невалидные поля → `400` JSON.
+
+Участники маршрута (join публичный для любого авторизованного, владелец не нужен):
+
+```json
+// POST /api/v1/routes/1/join  ->  201 (первый раз) / 200 (повторно)
+{"routeId":1,"userId":2,"userName":"bob","joinedAt":"2026-05-01T09:00:00Z","currentParticipants":2,"maxParticipants":5}
+
+// DELETE /api/v1/routes/1/join  ->  200 (в т.ч. если не участник)
+{"routeId":1,"userId":2,"currentParticipants":1,"maxParticipants":5}
+
+// GET /api/v1/routes/1/participants
+{"items":[{"userId":1,"userName":"alice","joinedAt":"2026-05-01T09:00:00Z"}],"total":1,"currentParticipants":1,"maxParticipants":5}
+```
+
+`currentParticipants` читается из `routes` после операции (его пересчитывают триггеры), поэтому ответы всегда отражают состояние БД. Повторный join не создаёт дубль; лимит мест → `409 route_full`.
 
 ### Коды ошибок
 
@@ -240,6 +259,7 @@ Header: `Authorization: Bearer JWT_TOKEN`
 | 401 | `unauthorized` / `invalid_credentials` | нет токена / неверные креды |
 | 404 | `not_found` | пользователь/ресурс не найден |
 | 409 | `email_already_exists` | дубликат email |
+| 409 | `route_full` | в маршруте нет свободных мест (`currentParticipants >= maxParticipants`) |
 | 500 | `internal_error` | внутренняя ошибка (стектрейс не отдаётся, пишется в лог) |
 
 ---
@@ -250,7 +270,7 @@ Header: `Authorization: Bearer JWT_TOKEN`
 ./gradlew test
 ```
 
-Тесты не требуют БД: `PasswordHasher`, `JwtService` (генерация/валидация/истёкший токен/чужой секрет), `AppConfig` (fail-fast), `AuthValidation`, `AuthService` на in-memory репозитории и Ktor-тесты API (`/health`, `/auth/register`, `/auth/login`, `/me`) через `testApplication`.
+Тесты не требуют БД (101 тест): `PasswordHasher`, `JwtService` (генерация/валидация/истёкший токен/чужой секрет), `AppConfig` (fail-fast), `AuthValidation`, `AuthService` на in-memory репозитории и Ktor-тесты API (`/health`, `/auth/*`, `/api/v1/routes`, `/api/v1/walks`, участники маршрута) через `testApplication`. In-memory репозитории повторяют семантику БД: unique-ключи, soft delete и пересчёт `currentParticipants` при join/leave.
 
 Полная сборка: `./gradlew build`.
 
@@ -277,7 +297,8 @@ Header: `Authorization: Bearer JWT_TOKEN`
 * [ ] Refresh-токены и отзыв сессий
 * [ ] Верификация email
 * [x] CRUD-эндпоинты домена: `/api/v1/routes` (+ points), `/api/v1/walks` (+ track-points:batch)
-* [ ] Участники/инвайты, чат, уведомления
+* [x] Участники маршрута: join/leave/participants (идемпотентно, лимит мест `409 route_full`)
+* [ ] Инвайты, чат, уведомления
 * [ ] WebSocket для совместных прогулок
 * [ ] Rate limiting на `/auth/*`
 

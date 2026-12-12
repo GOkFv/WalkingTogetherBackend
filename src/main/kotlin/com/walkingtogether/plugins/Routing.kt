@@ -4,6 +4,9 @@ import com.walkingtogether.core.database.DatabaseFactory
 import com.walkingtogether.core.http.HealthResponse
 import com.walkingtogether.features.auth.AuthService
 import com.walkingtogether.features.auth.authRoutes
+import com.walkingtogether.features.participants.ExposedParticipantRepository
+import com.walkingtogether.features.participants.ParticipantService
+import com.walkingtogether.features.participants.participantRoutes
 import com.walkingtogether.features.routes.ExposedRouteRepository
 import com.walkingtogether.features.routes.RouteService
 import com.walkingtogether.features.routes.routeRoutes
@@ -29,6 +32,7 @@ fun Application.configureRouting(
     // in-memory implementations explicitly.
     routeService: RouteService = RouteService(ExposedRouteRepository()),
     walkService: WalkService = WalkService(ExposedWalkRepository()),
+    participantService: ParticipantService = ParticipantService(ExposedParticipantRepository()),
 ) {
     routing {
         get("/health") {
@@ -52,6 +56,7 @@ fun Application.configureRouting(
             authenticate("auth-jwt") {
                 routeRoutes(routeService)
                 walkRoutes(walkService)
+                participantRoutes(participantService)
             }
         }
     }
