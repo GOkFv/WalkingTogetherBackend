@@ -22,10 +22,10 @@ $env:DB_PASSWORD = 'walking123'
 - Секреты — только env (`JWT_SECRET`, `DB_PASSWORD`); `.env` не коммитить, обновляй `.env.example`.
 - JWT `userId` — `Long`; `users.id` — `BIGINT`; пароли — BCrypt cost 12.
 - Ошибки — JSON `{error, message}` через `StatusPages`; не свети стектрейсы.
-- Перед PR: `gradlew clean build` + `gradlew test` (54 теста), без реальных секретов.
+- Перед PR: `gradlew clean build` + `gradlew test` (136 тестов), без реальных секретов.
 
 ## Известные остатки
 
-- Доменные API (routes/walks/participants/chat/notifications) — схема есть, эндпоинтов нет.
+- Доменные API (routes/walks/participants/invites/chat) — есть; notifications — схема есть, эндпоинтов нет.
 - Refresh/verify email/rate limit — не реализованы.
 - CORS `anyHost()` — сузить перед публичным деплоем.

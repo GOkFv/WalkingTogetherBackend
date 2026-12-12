@@ -5,6 +5,9 @@ import com.walkingtogether.core.security.JwtService
 import com.walkingtogether.core.security.PasswordHasher
 import com.walkingtogether.features.auth.AuthService
 import com.walkingtogether.features.auth.InMemoryAuthRepository
+import com.walkingtogether.features.chat.ChatRepository
+import com.walkingtogether.features.chat.ChatService
+import com.walkingtogether.features.chat.InMemoryChatRepository
 import com.walkingtogether.features.invites.InMemoryInviteRepository
 import com.walkingtogether.features.invites.InviteRepository
 import com.walkingtogether.features.invites.InviteService
@@ -47,6 +50,7 @@ fun ApplicationTestBuilder.installDomainApp(
     // suites keep their single-call setup while participant tests inject their own.
     participantRepository: ParticipantRepository = InMemoryParticipantRepository(routeRepository),
     inviteRepository: InviteRepository = InMemoryInviteRepository(routeRepository, participantRepository),
+    chatRepository: ChatRepository = InMemoryChatRepository(routeRepository, participantRepository),
 ) {
     application {
         configureHttp(
@@ -61,6 +65,7 @@ fun ApplicationTestBuilder.installDomainApp(
             walkService = WalkService(walkRepository, Dispatchers.Unconfined),
             participantService = ParticipantService(participantRepository, Dispatchers.Unconfined),
             inviteService = InviteService(routeRepository, inviteRepository, Dispatchers.Unconfined),
+            chatService = ChatService(chatRepository, Dispatchers.Unconfined),
         )
     }
 }

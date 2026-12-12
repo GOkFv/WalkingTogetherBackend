@@ -51,6 +51,20 @@ fun ApplicationCall.intQuery(name: String, default: Int, min: Int, max: Int): In
     return value
 }
 
+/**
+ * Optional numeric query parameter such as `afterId`. Missing -> `null`;
+ * malformed or out-of-range values are a JSON 400.
+ */
+fun ApplicationCall.longQuery(name: String, min: Long = 1L): Long? {
+    val raw = request.queryParameters[name] ?: return null
+    val value = raw.toLongOrNull()
+        ?: throw ValidationException("Query parameter '$name' must be an integer")
+    if (value < min) {
+        throw ValidationException("Query parameter '$name' must be greater than or equal to $min")
+    }
+    return value
+}
+
 /** Default/maximum page size used by the domain list endpoints. */
 object Pagination {
     const val DEFAULT_LIMIT = 20

@@ -1,0 +1,266 @@
+package com.walkingtogether.features.chat
+
+import com.walkingtogether.core.database.isForeignKeyViolation
+import com.walkingtogether.core.database.isUniqueViolation
+import com.walkingtogether.core.http.NotFoundException
+import com.walkingtogether.features.auth.table.Users
+import com.walkingtogether.features.chat.table.ChatMessagesTable
+import com.walkingtogether.features.participants.table.WalkParticipantsTable
+import com.walkingtogether.features.routes.table.RoutesTable
+import org.jetbrains.exposed.dao.id.EntityID
+import org.jetbrains.exposed.exceptions.ExposedSQLException
+import org.jetbrains.exposed.sql.Op
+import org.jetbrains.exposed.sql.ResultRow
+import org.jetbrains.exposed.sql.SortOrder
+import org.jetbrains.exposed.sql.and
+import org.jetbrains.exposed.sql.insertAndGetId
+import org.jetbrains.exposed.sql.selectAll
+import org.jetbrains.exposed.sql.transactions.transaction
+import org.jetbrains.exposed.sql.update
+import java.time.OffsetDateTime
+import java.util.UUID
+
+// ---------------------------------------------------------------------------
+// Internal domain records (not serializable: API shapes live in models/)
+// ---------------------------------------------------------------------------
+
+data class ChatMessageRecord(
+    val id: Long,
+    val routeId: Long,
+    val senderId: Long?,
+    val senderName: String?,
+    val message: String,
+    val clientId: UUID?,
+    val createdAt: OffsetDateTime,
+    val deletedAt: OffsetDateTime?,
+)
+
+/** Whether [userId] may read/post in the route chat. */
+sealed interface ChatRouteAccess {
+
+    data object RouteNotFound : ChatRouteAccess
+
+    data object Forbidden : ChatRouteAccess
+
+    /** [owner] is `true` for the route creator; participants get `false`. */
+    data class Allowed(val owner: Boolean) : ChatRouteAccess
+}
+
+/** Outcome of [ChatRepository.create]. */
+sealed interface ChatInsertResult {
+
+    data class Created(val message: ChatMessageRecord) : ChatInsertResult
+
+    /** Same `clientId`, same route, same sender: the message already exists. */
+    data class Replayed(val message: ChatMessageRecord) : ChatInsertResult
+
+    /** `clientId` belongs to a different route/sender, or to a deleted message. */
+    data object ClientIdConflict : ChatInsertResult
+}
+
+/**
+ * Persistence boundary for route chat messages. Implementations may perform
+ * blocking JDBC calls: callers (see [ChatService]) run them on an IO dispatcher.
+ *
+ * Only non-deleted messages of non-deleted routes are visible.
+ */
+interface ChatRepository {
+
+    /** Route existence + membership check in a single transaction. */
+    suspend fun access(routeId: Long, userId: Long): ChatRouteAccess
+
+    /** Non-deleted messages of [routeId] with `id > afterId`, ordered by `id ASC`. */
+    suspend fun list(routeId: Long, afterId: Long?, limit: Int): List<ChatMessageRecord>
+
+    /** Non-deleted message of this route; `null` when missing, deleted or from another route. */
+    suspend fun findById(routeId: Long, messageId: Long): ChatMessageRecord?
+
+    /** Inserts a message; the `client_id` unique index resolves idempotent replays. */
+    suspend fun create(
+        routeId: Long,
+        senderId: Long,
+        clientId: UUID?,
+        message: String,
+        now: OffsetDateTime,
+    ): ChatInsertResult
+
+    /** Soft delete (`deleted_at = now()`, `version + 1`); `true` when a row was updated. */
+    suspend fun softDelete(routeId: Long, messageId: Long, now: OffsetDateTime): Boolean
+}
+
+class ExposedChatRepository : ChatRepository {
+
+    override suspend fun access(routeId: Long, userId: Long): ChatRouteAccess = transaction {
+        val route = RoutesTable
+            .select(RoutesTable.creatorId)
+            .where {
+                (RoutesTable.id eq EntityID(routeId, RoutesTable)) and
+                    RoutesTable.deletedAt.isNull()
+            }
+            .limit(1)
+            .singleOrNull() ?: return@transaction ChatRouteAccess.RouteNotFound
+
+        if (route[RoutesTable.creatorId].value == userId) {
+            return@transaction ChatRouteAccess.Allowed(owner = true)
+        }
+
+        val isParticipant = WalkParticipantsTable.selectAll()
+            .where {
+                (WalkParticipantsTable.routeId eq EntityID(routeId, RoutesTable)) and
+                    (WalkParticipantsTable.userId eq EntityID(userId, Users))
+            }
+            .limit(1)
+            .any()
+
+        if (isParticipant) ChatRouteAccess.Allowed(owner = false) else ChatRouteAccess.Forbidden
+    }
+
+    override suspend fun list(routeId: Long, afterId: Long?, limit: Int): List<ChatMessageRecord> =
+        transaction {
+            messagesWithSender()
+                .selectAll()
+                .where { listPredicate(routeId, afterId) }
+                .orderBy(ChatMessagesTable.id to SortOrder.ASC)
+                .limit(limit)
+                .map { it.toRecord() }
+        }
+
+    override suspend fun findById(routeId: Long, messageId: Long): ChatMessageRecord? = transaction {
+        messagesWithSender()
+            .selectAll()
+            .where {
+                (ChatMessagesTable.routeId eq EntityID(routeId, RoutesTable)) and
+                    (ChatMessagesTable.id eq EntityID(messageId, ChatMessagesTable)) and
+                    ChatMessagesTable.deletedAt.isNull()
+            }
+            .limit(1)
+            .singleOrNull()
+            ?.toRecord()
+    }
+
+    override suspend fun create(
+        routeId: Long,
+        senderId: Long,
+        clientId: UUID?,
+        message: String,
+        now: OffsetDateTime,
+    ): ChatInsertResult {
+        // A unique violation aborts the PostgreSQL transaction, so the replay lookup
+        // must happen in a fresh transaction after the failed insert has rolled back.
+        val created = try {
+            transaction {
+                val id = ChatMessagesTable.insertAndGetId {
+                    it[ChatMessagesTable.clientId] = clientId
+                    it[ChatMessagesTable.routeId] = EntityID(routeId, RoutesTable)
+                    it[ChatMessagesTable.senderId] = EntityID(senderId, Users)
+                    it[ChatMessagesTable.message] = message
+                    it[ChatMessagesTable.createdAt] = now
+                    it[ChatMessagesTable.updatedAt] = now
+                }.value
+
+                requireNotNull(load(routeId, id)) {
+                    "Message $id was not found right after insertion"
+                }
+            }
+        } catch (e: ExposedSQLException) {
+            return when {
+                // Only a clientId can collide: `client_id` is the sole unique column here.
+                e.isUniqueViolation() -> resolveReplay(routeId, senderId, clientId)
+                // The route was deleted between the access check and the insert.
+                e.isForeignKeyViolation() -> throw NotFoundException("Route not found")
+                else -> throw e
+            }
+        }
+
+        return ChatInsertResult.Created(created)
+    }
+
+    override suspend fun softDelete(routeId: Long, messageId: Long, now: OffsetDateTime): Boolean =
+        transaction {
+            val current = ChatMessagesTable
+                .select(ChatMessagesTable.version)
+                .where {
+                    (ChatMessagesTable.routeId eq EntityID(routeId, RoutesTable)) and
+                        (ChatMessagesTable.id eq EntityID(messageId, ChatMessagesTable)) and
+                        ChatMessagesTable.deletedAt.isNull()
+                }
+                .limit(1)
+                .singleOrNull() ?: return@transaction false
+
+            ChatMessagesTable.update({
+                (ChatMessagesTable.routeId eq EntityID(routeId, RoutesTable)) and
+                    (ChatMessagesTable.id eq EntityID(messageId, ChatMessagesTable)) and
+                    ChatMessagesTable.deletedAt.isNull()
+            }) {
+                it[deletedAt] = now
+                it[updatedAt] = now
+                it[version] = current[ChatMessagesTable.version] + 1
+            } > 0
+        }
+
+    // -----------------------------------------------------------------------
+    // Helpers
+    // -----------------------------------------------------------------------
+
+    /** LEFT JOIN keeps messages whose author was deleted (`sender_id = NULL`). */
+    private fun messagesWithSender() = ChatMessagesTable.leftJoin(Users)
+
+    private fun listPredicate(routeId: Long, afterId: Long?): Op<Boolean> = Op.build {
+        var predicate: Op<Boolean> =
+            (ChatMessagesTable.routeId eq EntityID(routeId, RoutesTable)) and
+                ChatMessagesTable.deletedAt.isNull()
+        if (afterId != null) {
+            predicate = predicate and (ChatMessagesTable.id greater EntityID(afterId, ChatMessagesTable))
+        }
+        predicate
+    }
+
+    private fun load(routeId: Long, messageId: Long): ChatMessageRecord? =
+        messagesWithSender()
+            .selectAll()
+            .where {
+                (ChatMessagesTable.routeId eq EntityID(routeId, RoutesTable)) and
+                    (ChatMessagesTable.id eq EntityID(messageId, ChatMessagesTable))
+            }
+            .limit(1)
+            .singleOrNull()
+            ?.toRecord()
+
+    private fun resolveReplay(
+        routeId: Long,
+        senderId: Long,
+        clientId: UUID?,
+    ): ChatInsertResult {
+        if (clientId == null) return ChatInsertResult.ClientIdConflict
+
+        val existing = transaction {
+            messagesWithSender()
+                .selectAll()
+                .where { ChatMessagesTable.clientId eq clientId }
+                .limit(1)
+                .singleOrNull()
+                ?.toRecord()
+        } ?: return ChatInsertResult.ClientIdConflict
+
+        return if (
+            existing.routeId == routeId &&
+            existing.senderId == senderId &&
+            existing.deletedAt == null
+        ) {
+            ChatInsertResult.Replayed(existing)
+        } else {
+            ChatInsertResult.ClientIdConflict
+        }
+    }
+
+    private fun ResultRow.toRecord(): ChatMessageRecord = ChatMessageRecord(
+        id = this[ChatMessagesTable.id].value,
+        routeId = this[ChatMessagesTable.routeId].value,
+        senderId = this[ChatMessagesTable.senderId]?.value,
+        senderName = this.getOrNull(Users.username),
+        message = this[ChatMessagesTable.message],
+        clientId = this[ChatMessagesTable.clientId],
+        createdAt = this[ChatMessagesTable.createdAt],
+        deletedAt = this[ChatMessagesTable.deletedAt],
+    )
+}

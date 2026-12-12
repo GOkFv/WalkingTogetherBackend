@@ -1,7 +1,7 @@
 # 🚶 Walking Together Backend
 
 > **AI/DSH:** контекст и правила — [`AGENTS.md`](AGENTS.md), общий контекст — [`../AGENTS.md`](../AGENTS.md).
-> Актуальное состояние: Flyway V1/V2, env-конфиг, `/health`, `/api/v1/routes` (+ участники, инвайты), `/api/v1/walks`, 121 тест.
+> Актуальное состояние: Flyway V1/V2, env-конфиг, `/health`, `/api/v1/routes` (+ участники, инвайты, чат), `/api/v1/walks`, 136 тестов.
 
 Backend-сервер для мобильного приложения **Walking Together** — платформы для совместных прогулок, создания маршрутов и поиска спутников.
 
@@ -154,6 +154,7 @@ com.walkingtogether
 │   └── table/Users.kt          # LongIdTable
 ├── features/routes             # /api/v1/routes + points (Exposed + сервис + DTO)
 ├── features/participants       # /api/v1/routes/{id}/join + /participants (участники)
+├── features/chat               # /api/v1/routes/{id}/messages (чат маршрута)
 ├── features/invites            # /api/v1/routes/{id}/invites + /invites/{code}[/accept]
 ├── features/walks              # /api/v1/walks + track-points:batch
 ├── plugins                     # Security, Serialization, StatusPages, HttpPlugins, Routing
@@ -230,6 +231,9 @@ Header: `Authorization: Bearer JWT_TOKEN`
 | POST | `/api/v1/routes/{id}/join` | вступить (идемпотентно: `201` новый, `200` повторный) |
 | DELETE | `/api/v1/routes/{id}/join` | выйти (идемпотентно `200`, если не участник) |
 | GET | `/api/v1/routes/{id}/participants` | участники: `{items, total, currentParticipants, maxParticipants}` |
+| GET | `/api/v1/routes/{id}/messages` | сообщения маршрута (`afterId`, `limit`; polling) |
+| POST | `/api/v1/routes/{id}/messages` | отправить сообщение (идемпотентно по `clientId`) |
+| DELETE | `/api/v1/routes/{id}/messages/{messageId}` | soft delete (sender или владелец маршрута) |
 | POST | `/api/v1/routes/{id}/invites` | создать инвайт (только владелец; идемпотентно) |
 | GET | `/api/v1/invites/{code}` | превью инвайта |
 | POST | `/api/v1/invites/{code}/accept` | принять инвайт (идемпотентно) |
@@ -254,6 +258,25 @@ Header: `Authorization: Bearer JWT_TOKEN`
 ```
 
 `currentParticipants` читается из `routes` после операции (его пересчитывают триггеры), поэтому ответы всегда отражают состояние БД. Повторный join не создаёт дубль; лимит мест → `409 route_full`.
+
+Чат маршрута (доступен владельцу и участникам):
+
+```json
+// GET /api/v1/routes/1/messages?afterId=0&limit=50 -> 200
+{"items":[{"id":1,"routeId":1,"senderId":2,"senderName":"bob","message":"Привет","createdAt":"2026-05-01T09:00:00Z"}],"hasMore":false}
+
+// POST /api/v1/routes/1/messages  {"clientId":"<uuid>","message":"Привет"} -> 201 (новое) / 200 (повтор clientId)
+{"id":1,"routeId":1,"senderId":2,"senderName":"bob","message":"Привет","clientId":"<uuid>","createdAt":"2026-05-01T09:00:00Z"}
+
+// DELETE /api/v1/routes/1/messages/1 -> 204
+```
+
+* Список — по возрастанию `id`; `afterId` — эксклюзивный курсор polling (`id > afterId`), `limit` 1..100 (по умолчанию 50), `hasMore` — есть ли ещё страница.
+* `message` 1..2000 символов после `trim`; `clientId` — необязательный UUID-ключ идемпотентности.
+* Повтор того же `clientId` тем же отправителем на том же маршруте → `200` с существующим сообщением и тем же `id`, без дубля. Чужой `clientId`, другой маршрут или уже удалённое сообщение → `409 client_id_conflict`.
+* Доступ: владелец маршрута или участник, иначе `403`; нет/удалён маршрут → `404`.
+* Удаление — soft delete (`deleted_at`), доступно отправителю (даже если он вышел из маршрута) или владельцу маршрута, иначе `403`; неизвестный/чужой/повторно удалённый id → `404`.
+* `senderName` берётся из `users`; если автор удалён (`sender_id = NULL`), поля `senderId`/`senderName` не отдаются.
 
 Инвайты (короткие коды, создаёт только владелец маршрута):
 
@@ -285,6 +308,7 @@ Header: `Authorization: Bearer JWT_TOKEN`
 | 409 | `route_full` | в маршруте нет свободных мест (`currentParticipants >= maxParticipants`) |
 | 409 | `invite_expired` | срок действия инвайта истёк |
 | 409 | `invite_exhausted` | исчерпан лимит использований инвайта (`uses >= maxUses`) |
+| 409 | `client_id_conflict` | `clientId` уже занят другим сообщением/отправителем/маршрутом |
 | 500 | `internal_error` | внутренняя ошибка (стектрейс не отдаётся, пишется в лог) |
 
 ---
@@ -295,7 +319,7 @@ Header: `Authorization: Bearer JWT_TOKEN`
 ./gradlew test
 ```
 
-Тесты не требуют БД (121 тест): `PasswordHasher`, `JwtService` (генерация/валидация/истёкший токен/чужой секрет), `AppConfig` (fail-fast), `AuthValidation`, `AuthService` на in-memory репозитории и Ktor-тесты API (`/health`, `/auth/*`, `/api/v1/routes`, `/api/v1/walks`, участники маршрута, инвайты) через `testApplication`. In-memory репозитории повторяют семантику БД: unique-ключи, soft delete и пересчёт `currentParticipants` при join/leave.
+Тесты не требуют БД (136 тестов): `PasswordHasher`, `JwtService` (генерация/валидация/истёкший токен/чужой секрет), `AppConfig` (fail-fast), `AuthValidation`, `AuthService` на in-memory репозитории и Ktor-тесты API (`/health`, `/auth/*`, `/api/v1/routes`, `/api/v1/walks`, участники маршрута, инвайты, чат маршрута) через `testApplication`. In-memory репозитории повторяют семантику БД: unique-ключи, soft delete и пересчёт `currentParticipants` при join/leave.
 
 Полная сборка: `./gradlew build`.
 
@@ -324,7 +348,8 @@ Header: `Authorization: Bearer JWT_TOKEN`
 * [x] CRUD-эндпоинты домена: `/api/v1/routes` (+ points), `/api/v1/walks` (+ track-points:batch)
 * [x] Участники маршрута: join/leave/participants (идемпотентно, лимит мест `409 route_full`)
 * [x] Инвайты: короткие коды, превью, идемпотентный accept (`409 invite_expired`/`invite_exhausted`/`route_full`)
-* [ ] Чат, уведомления
+* [x] Чат маршрута: polling-лента, отправка с идемпотентным `clientId`, soft delete
+* [ ] Уведомления
 * [ ] WebSocket для совместных прогулок
 * [ ] Rate limiting на `/auth/*`
 
