@@ -1,0 +1,277 @@
+package com.walkingtogether.features.walks
+
+import com.walkingtogether.features.array
+import com.walkingtogether.features.bearer
+import com.walkingtogether.features.decimal
+import com.walkingtogether.features.domainJwtService
+import com.walkingtogether.features.installDomainApp
+import com.walkingtogether.features.jsonOf
+import com.walkingtogether.features.number
+import com.walkingtogether.features.obj
+import com.walkingtogether.features.text
+import com.walkingtogether.features.routes.InMemoryRouteRepository
+import io.ktor.client.HttpClient
+import io.ktor.client.request.get
+import io.ktor.client.request.parameter
+import io.ktor.client.request.patch
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
+import io.ktor.server.testing.ApplicationTestBuilder
+import io.ktor.server.testing.testApplication
+import kotlinx.serialization.json.jsonObject
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class WalkApiTest {
+
+    private val jwtService = domainJwtService()
+    private val aliceToken = jwtService.generateToken(1L)
+    private val bobToken = jwtService.generateToken(2L)
+
+    private val routeRepository = InMemoryRouteRepository(usernames = mapOf(1L to "alice", 2L to "bob"))
+    private val walkRepository = InMemoryWalkRepository()
+
+    private fun ApplicationTestBuilder.installApp() =
+        installDomainApp(jwtService, routeRepository, walkRepository)
+
+    private suspend fun HttpClient.startWalk(
+        token: String = aliceToken,
+        body: String = """{"mode":"walk","title":"Вечерняя прогулка"}""",
+    ): Long {
+        val response = post("/api/v1/walks") {
+            bearer(token)
+            contentType(ContentType.Application.Json)
+            setBody(body)
+        }
+        assertEquals(HttpStatusCode.Created, response.status, response.bodyAsText())
+        return jsonOf(response.bodyAsText()).number("id")
+    }
+
+    @Test
+    fun `start walk returns 201 in progress with server timestamp`() = testApplication {
+        installApp()
+
+        val response = client.post("/api/v1/walks") {
+            bearer(aliceToken)
+            contentType(ContentType.Application.Json)
+            setBody("""{"mode":"walk","title":"Вечерняя прогулка"}""")
+        }
+
+        assertEquals(HttpStatusCode.Created, response.status)
+        val json = jsonOf(response.bodyAsText())
+        assertEquals(1L, json.number("id"))
+        assertEquals(1L, json.number("userId"))
+        assertEquals("WALK", json.text("mode"))
+        assertEquals("IN_PROGRESS", json.text("status"))
+        assertEquals("Вечерняя прогулка", json.text("title"))
+        assertEquals(0.0, json.decimal("distanceKm"))
+        assertTrue(json.text("startedAt").isNotEmpty())
+        assertTrue(!json.containsKey("finishedAt"))
+    }
+
+    @Test
+    fun `track point batch deduplicates by walk and seq`() = testApplication {
+        installApp()
+        val id = client.startWalk()
+
+        val first = client.post("/api/v1/walks/$id/track-points:batch") {
+            bearer(aliceToken)
+            contentType(ContentType.Application.Json)
+            setBody(
+                """
+                {"points":[
+                  {"seq":0,"latitude":55.750,"longitude":37.610,"recordedAt":"2026-05-01T09:00:00Z","accuracy":5.0},
+                  {"seq":1,"latitude":55.751,"longitude":37.611},
+                  {"seq":2,"latitude":55.752,"longitude":37.612}
+                ]}
+                """.trimIndent(),
+            )
+        }
+        assertEquals(HttpStatusCode.OK, first.status)
+        val firstJson = jsonOf(first.bodyAsText())
+        assertEquals(3L, firstJson.number("inserted"))
+        assertEquals(0L, firstJson.number("duplicates"))
+
+        val second = client.post("/api/v1/walks/$id/track-points:batch") {
+            bearer(aliceToken)
+            contentType(ContentType.Application.Json)
+            setBody(
+                """
+                {"points":[
+                  {"seq":0,"latitude":55.750,"longitude":37.610},
+                  {"seq":1,"latitude":55.751,"longitude":37.611},
+                  {"seq":2,"latitude":55.752,"longitude":37.612},
+                  {"seq":3,"latitude":55.753,"longitude":37.613}
+                ]}
+                """.trimIndent(),
+            )
+        }
+        assertEquals(HttpStatusCode.OK, second.status)
+        val secondJson = jsonOf(second.bodyAsText())
+        assertEquals(1L, secondJson.number("inserted"))
+        assertEquals(3L, secondJson.number("duplicates"))
+        assertEquals(4, walkRepository.trackPointCount(id))
+    }
+
+    @Test
+    fun `finish walk returns finished walk and history contains it`() = testApplication {
+        installApp()
+        val id = client.startWalk()
+        val secondId = client.startWalk(body = """{"mode":"run"}""")
+
+        val finish = client.patch("/api/v1/walks/$id/finish") {
+            bearer(aliceToken)
+            contentType(ContentType.Application.Json)
+            setBody("""{"distanceKm":2.5,"avgSpeedKmh":5.4}""")
+        }
+        assertEquals(HttpStatusCode.OK, finish.status)
+        val json = jsonOf(finish.bodyAsText())
+        assertEquals("FINISHED", json.text("status"))
+        assertEquals(2.5, json.decimal("distanceKm"))
+        assertEquals(5.4, json.decimal("avgSpeedKmh"))
+        assertTrue(json.text("finishedAt").isNotEmpty())
+
+        val history = client.get("/api/v1/walks") { bearer(aliceToken) }
+        assertEquals(HttpStatusCode.OK, history.status)
+        val historyJson = jsonOf(history.bodyAsText())
+        assertEquals(2L, historyJson.number("total"))
+        val items = historyJson.array("items")
+        assertEquals(2, items.size)
+        // started_at DESC: the most recently started walk comes first
+        assertEquals(secondId, items[0].jsonObject.number("id"))
+        assertEquals("FINISHED", items[1].jsonObject.text("status"))
+
+        val page = client.get("/api/v1/walks") {
+            bearer(aliceToken)
+            parameter("limit", 1)
+            parameter("offset", 1)
+        }
+        val pageJson = jsonOf(page.bodyAsText())
+        assertEquals(2L, pageJson.number("total"))
+        assertEquals(1L, pageJson.number("limit"))
+        assertEquals(1L, pageJson.number("offset"))
+        assertEquals(1, pageJson.array("items").size)
+
+        val badLimit = client.get("/api/v1/walks") {
+            bearer(aliceToken)
+            parameter("limit", 0)
+        }
+        assertEquals(HttpStatusCode.BadRequest, badLimit.status)
+    }
+
+    @Test
+    fun `finish is idempotent`() = testApplication {
+        installApp()
+        val id = client.startWalk()
+
+        client.patch("/api/v1/walks/$id/finish") {
+            bearer(aliceToken)
+            contentType(ContentType.Application.Json)
+            setBody("""{"distanceKm":1.5}""")
+        }
+        val again = client.patch("/api/v1/walks/$id/finish") {
+            bearer(aliceToken)
+            contentType(ContentType.Application.Json)
+            setBody("{}")
+        }
+
+        assertEquals(HttpStatusCode.OK, again.status)
+        val json = jsonOf(again.bodyAsText())
+        assertEquals("FINISHED", json.text("status"))
+        assertEquals(1.5, json.decimal("distanceKm"))
+    }
+
+    @Test
+    fun `non-owner cannot finish or upload track points`() = testApplication {
+        installApp()
+        val id = client.startWalk()
+
+        val finish = client.patch("/api/v1/walks/$id/finish") {
+            bearer(bobToken)
+            contentType(ContentType.Application.Json)
+            setBody("{}")
+        }
+        assertEquals(HttpStatusCode.Forbidden, finish.status)
+        assertEquals("forbidden", jsonOf(finish.bodyAsText()).text("error"))
+
+        val batch = client.post("/api/v1/walks/$id/track-points:batch") {
+            bearer(bobToken)
+            contentType(ContentType.Application.Json)
+            setBody("""{"points":[]}""")
+        }
+        assertEquals(HttpStatusCode.Forbidden, batch.status)
+        assertEquals(0, walkRepository.trackPointCount(id))
+
+        val unknown = client.patch("/api/v1/walks/999/finish") {
+            bearer(aliceToken)
+            contentType(ContentType.Application.Json)
+            setBody("{}")
+        }
+        assertEquals(HttpStatusCode.NotFound, unknown.status)
+    }
+
+    @Test
+    fun `invalid walk payloads return 400`() = testApplication {
+        installApp()
+        val id = client.startWalk()
+
+        val tooManyPoints = (0 until 501).joinToString(",") {
+            """{"seq":$it,"latitude":55.7,"longitude":37.6}"""
+        }
+        val overLimit = client.post("/api/v1/walks/$id/track-points:batch") {
+            bearer(aliceToken)
+            contentType(ContentType.Application.Json)
+            setBody("""{"points":[$tooManyPoints]}""")
+        }
+        assertEquals(HttpStatusCode.BadRequest, overLimit.status)
+        assertEquals("validation_error", jsonOf(overLimit.bodyAsText()).text("error"))
+
+        val invalidBatches = listOf(
+            """{"points":[{"seq":0,"latitude":91,"longitude":37.6}]}""",
+            """{"points":[{"seq":0,"latitude":55.7,"longitude":-181}]}""",
+            """{"points":[{"seq":-1,"latitude":55.7,"longitude":37.6}]}""",
+            """{"points":[{"seq":0,"latitude":55.7,"longitude":37.6,"recordedAt":"nope"}]}""",
+            """{"points":[{"seq":0,"latitude":55.7,"longitude":37.6,"accuracy":-1}]}""",
+            """{"points":[{"latitude":55.7,"longitude":37.6}]}""",
+        )
+        invalidBatches.forEach { batch ->
+            val response = client.post("/api/v1/walks/$id/track-points:batch") {
+                bearer(aliceToken)
+                contentType(ContentType.Application.Json)
+                setBody(batch)
+            }
+            assertEquals(HttpStatusCode.BadRequest, response.status, "body: $batch")
+        }
+
+        val negativeDistance = client.patch("/api/v1/walks/$id/finish") {
+            bearer(aliceToken)
+            contentType(ContentType.Application.Json)
+            setBody("""{"distanceKm":-2.0}""")
+        }
+        assertEquals(HttpStatusCode.BadRequest, negativeDistance.status)
+
+        val badRouteId = client.post("/api/v1/walks") {
+            bearer(aliceToken)
+            contentType(ContentType.Application.Json)
+            setBody("""{"routeId":0}""")
+        }
+        assertEquals(HttpStatusCode.BadRequest, badRouteId.status)
+    }
+
+    @Test
+    fun `walks history is private per user`() = testApplication {
+        installApp()
+        client.startWalk()
+
+        val bobHistory = client.get("/api/v1/walks") { bearer(bobToken) }
+        assertEquals(HttpStatusCode.OK, bobHistory.status)
+        val json = jsonOf(bobHistory.bodyAsText())
+        assertEquals(0L, json.number("total"))
+        assertEquals(0, json.array("items").size)
+    }
+}

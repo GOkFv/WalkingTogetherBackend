@@ -1,38 +1,67 @@
 package com.walkingtogether
 
+import com.walkingtogether.core.config.AppConfig
 import com.walkingtogether.core.database.DatabaseFactory
 import com.walkingtogether.core.security.JwtService
 import com.walkingtogether.core.security.PasswordHasher
-import com.walkingtogether.features.auth.AuthRepository
 import com.walkingtogether.features.auth.AuthService
+import com.walkingtogether.features.auth.ExposedAuthRepository
+import com.walkingtogether.features.routes.ExposedRouteRepository
+import com.walkingtogether.features.routes.RouteService
+import com.walkingtogether.features.walks.ExposedWalkRepository
+import com.walkingtogether.features.walks.WalkService
+import com.walkingtogether.plugins.configureHttpPlugins
 import com.walkingtogether.plugins.configureRouting
 import com.walkingtogether.plugins.configureSecurity
 import com.walkingtogether.plugins.configureSerialization
-import io.ktor.server.application.*
+import com.walkingtogether.plugins.configureStatusPages
+import io.ktor.server.application.Application
+import io.ktor.server.application.ApplicationStopped
+import io.ktor.server.application.log
+import io.ktor.server.netty.EngineMain
+import java.time.Duration
 
 fun main(args: Array<String>) {
-    io.ktor.server.netty.EngineMain.main(args)
+    EngineMain.main(args)
 }
 
 fun Application.module() {
+    val config = AppConfig.load()
+    log.info("Starting Walking Together backend (port={})", config.port)
 
-    // 🔧 Plugins
-    configureSerialization()
-    configureSecurity()
-
-    DatabaseFactory.init()
-
-    // 🔐 Dependencies (ручной DI)
-    val authRepository = AuthRepository()
-    val passwordHasher = PasswordHasher      // object → без ()
-    val jwtService = JwtService              // object → без ()
+    DatabaseFactory.init(config.database)
+    monitor.subscribe(ApplicationStopped) {
+        DatabaseFactory.close()
+        log.info("Database pool closed")
+    }
 
     val authService = AuthService(
-        repository = authRepository,
-        hasher = passwordHasher,
-        jwtService = jwtService
+        repository = ExposedAuthRepository(),
+        jwtService = JwtService(
+            secret = config.jwt.secret,
+            issuer = config.jwt.issuer,
+            audience = config.jwt.audience,
+            tokenLifetime = Duration.ofMinutes(config.jwt.ttlMinutes),
+        ),
+        hasher = PasswordHasher(),
     )
 
-    // 🌐 Routing
-    configureRouting(authService)
+    configureHttp(authService, healthCheck = DatabaseFactory::ping)
+}
+
+/**
+ * Installs HTTP plugins and routes. Separated from [module] so integration tests
+ * can exercise the API without a real database or environment configuration.
+ */
+fun Application.configureHttp(
+    authService: AuthService,
+    healthCheck: () -> Boolean,
+    routeService: RouteService = RouteService(ExposedRouteRepository()),
+    walkService: WalkService = WalkService(ExposedWalkRepository()),
+) {
+    configureSerialization()
+    configureHttpPlugins()
+    configureStatusPages()
+    configureSecurity(authService.jwtService)
+    configureRouting(authService, healthCheck, routeService, walkService)
 }

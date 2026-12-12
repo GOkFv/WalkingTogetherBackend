@@ -1,59 +1,64 @@
 package com.walkingtogether.features.auth
 
+import com.walkingtogether.core.http.UnauthorizedException
+import com.walkingtogether.core.http.ValidationException
+import com.walkingtogether.core.security.JwtService
 import com.walkingtogether.features.auth.models.LoginRequest
 import com.walkingtogether.features.auth.models.RegisterRequest
-import io.ktor.http.*
-import io.ktor.server.auth.*
-import io.ktor.server.auth.jwt.*
-import io.ktor.server.request.*
-import io.ktor.server.response.*
-import io.ktor.server.routing.*
-import com.walkingtogether.features.auth.models.UserResponse
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.ApplicationCall
+import io.ktor.server.auth.authenticate
+import io.ktor.server.auth.jwt.JWTPrincipal
+import io.ktor.server.auth.principal
+import io.ktor.server.plugins.BadRequestException
+import io.ktor.server.plugins.ContentTransformationException
+import io.ktor.server.request.receive
+import io.ktor.server.response.respond
+import io.ktor.server.routing.Route
+import io.ktor.server.routing.get
+import io.ktor.server.routing.post
+import io.ktor.server.routing.route
 
 fun Route.authRoutes(authService: AuthService) {
 
     route("/auth") {
-
         post("/register") {
-            val request = call.receive<RegisterRequest>()
-
-            try {
-                val response = authService.register(request)
-                call.respond(HttpStatusCode.Created, response)
-            } catch (e: IllegalArgumentException) {
-                call.respond(HttpStatusCode.BadRequest, e.message ?: "Error")
-            }
+            val request = call.receiveJson<RegisterRequest>()
+            call.respond(HttpStatusCode.Created, authService.register(request))
         }
 
         post("/login") {
-            val request = call.receive<LoginRequest>()
-
-            try {
-                val response = authService.login(request)
-                call.respond(response)
-            } catch (e: IllegalArgumentException) {
-                call.respond(HttpStatusCode.Unauthorized, e.message ?: "Error")
-            }
+            val request = call.receiveJson<LoginRequest>()
+            call.respond(HttpStatusCode.OK, authService.login(request))
         }
-    }
-
-    // 🔐 ЗАЩИЩЁННЫЙ РОУТ
-    authenticate("auth-jwt") {
 
         authenticate("auth-jwt") {
-
-            get("/me") {
-
-                val principal = call.principal<JWTPrincipal>()
-                    ?: return@get call.respond(HttpStatusCode.Unauthorized)
-
-                val userId = principal.payload.getClaim("userId").asInt()
-                    ?: return@get call.respond(HttpStatusCode.Unauthorized)
-
-                val user = authService.getMe(userId)
-
-                call.respond(user)
-            }
+            get("/me") { call.respond(authService.getMe(call.requireUserId())) }
         }
     }
+
+    // Backwards-compatible alias: GET /me (documented in the README / used by clients).
+    authenticate("auth-jwt") {
+        get("/me") { call.respond(authService.getMe(call.requireUserId())) }
+    }
+}
+
+/**
+ * Reads a JSON body, translating any deserialization/content-type failure
+ * into a JSON 400 instead of an unhandled 500.
+ */
+private suspend inline fun <reified T : Any> ApplicationCall.receiveJson(): T =
+    try {
+        receive<T>()
+    } catch (_: ContentTransformationException) {
+        throw ValidationException("Malformed or invalid JSON body")
+    } catch (_: BadRequestException) {
+        throw ValidationException("Malformed or invalid JSON body")
+    }
+
+private fun ApplicationCall.requireUserId(): Long {
+    val principal = principal<JWTPrincipal>() ?: throw UnauthorizedException()
+    return runCatching {
+        principal.payload.getClaim(JwtService.USER_ID_CLAIM).asLong()
+    }.getOrNull() ?: throw UnauthorizedException("Invalid token payload")
 }

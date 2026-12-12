@@ -1,0 +1,69 @@
+package com.walkingtogether.features.routes
+
+import com.walkingtogether.core.http.Pagination
+import com.walkingtogether.core.http.intQuery
+import com.walkingtogether.core.http.receiveJson
+import com.walkingtogether.core.http.requirePathId
+import com.walkingtogether.core.http.requireUserId
+import com.walkingtogether.features.routes.models.CreateRouteRequest
+import com.walkingtogether.features.routes.models.ReplaceRoutePointsRequest
+import com.walkingtogether.features.routes.models.UpdateRouteRequest
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.call
+import io.ktor.server.response.respond
+import io.ktor.server.routing.Route
+import io.ktor.server.routing.delete
+import io.ktor.server.routing.get
+import io.ktor.server.routing.post
+import io.ktor.server.routing.put
+import io.ktor.server.routing.route
+
+/**
+ * `/api/v1/routes` endpoints. The caller (`configureRouting`) wraps them in
+ * `authenticate("auth-jwt")`, so every handler has a [com.walkingtogether.core.http.requireUserId].
+ */
+fun Route.routeRoutes(routeService: RouteService) {
+    route("/routes") {
+
+        post {
+            val userId = call.requireUserId()
+            val request = call.receiveJson<CreateRouteRequest>()
+            call.respond(HttpStatusCode.Created, routeService.create(userId, request))
+        }
+
+        get {
+            val filter = RouteFilter(
+                limit = call.intQuery("limit", Pagination.DEFAULT_LIMIT, 1, Pagination.MAX_LIMIT),
+                offset = call.intQuery("offset", 0, 0, Pagination.MAX_OFFSET),
+                city = call.request.queryParameters["city"],
+                type = call.request.queryParameters["type"],
+                difficulty = call.request.queryParameters["difficulty"],
+            )
+            call.respond(routeService.list(filter))
+        }
+
+        get("/{id}") {
+            call.respond(routeService.get(call.requirePathId()))
+        }
+
+        put("/{id}") {
+            val userId = call.requireUserId()
+            val id = call.requirePathId()
+            val request = call.receiveJson<UpdateRouteRequest>()
+            call.respond(routeService.update(userId, id, request))
+        }
+
+        put("/{id}/points") {
+            val userId = call.requireUserId()
+            val id = call.requirePathId()
+            val request = call.receiveJson<ReplaceRoutePointsRequest>()
+            call.respond(routeService.replacePoints(userId, id, request))
+        }
+
+        delete("/{id}") {
+            val userId = call.requireUserId()
+            routeService.delete(userId, call.requirePathId())
+            call.respond(HttpStatusCode.NoContent)
+        }
+    }
+}

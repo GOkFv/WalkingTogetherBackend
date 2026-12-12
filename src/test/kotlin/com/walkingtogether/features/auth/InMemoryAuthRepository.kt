@@ -1,0 +1,34 @@
+package com.walkingtogether.features.auth
+
+import com.walkingtogether.features.auth.models.User
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
+
+/** In-memory [AuthRepository] for unit and Ktor tests (no database required). */
+class InMemoryAuthRepository : AuthRepository {
+
+    private val users = mutableListOf<User>()
+    private var nextId = 1L
+
+    override suspend fun createUser(email: String, passwordHash: String, username: String): Long {
+        val id = nextId++
+        users += User(
+            id = id,
+            email = email,
+            passwordHash = passwordHash,
+            username = username,
+            emailVerified = false,
+            createdAt = OffsetDateTime.now(ZoneOffset.UTC),
+        )
+        return id
+    }
+
+    override suspend fun findByEmail(email: String): User? =
+        users.firstOrNull { it.email == email }
+
+    override suspend fun findById(id: Long): User? =
+        users.firstOrNull { it.id == id }
+
+    override suspend fun emailExists(email: String): Boolean =
+        users.any { it.email == email }
+}

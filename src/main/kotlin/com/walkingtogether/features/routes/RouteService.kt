@@ -1,0 +1,151 @@
+package com.walkingtogether.features.routes
+
+import com.walkingtogether.core.http.ForbiddenException
+import com.walkingtogether.core.http.NotFoundException
+import com.walkingtogether.features.routes.models.CreateRouteRequest
+import com.walkingtogether.features.routes.models.ReplaceRoutePointsRequest
+import com.walkingtogether.features.routes.models.RouteDto
+import com.walkingtogether.features.routes.models.RouteListResponse
+import com.walkingtogether.features.routes.models.RoutePointDto
+import com.walkingtogether.features.routes.models.RouteSummaryDto
+import com.walkingtogether.features.routes.models.UpdateRouteRequest
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
+
+/**
+ * Routes business logic. Validation is pure; all blocking work (JDBC) runs on an IO
+ * dispatcher so Ktor handlers never block an event-loop thread.
+ */
+class RouteService(
+    private val repository: RouteRepository,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val clock: () -> OffsetDateTime = { OffsetDateTime.now(ZoneOffset.UTC) },
+) {
+
+    suspend fun create(userId: Long, request: CreateRouteRequest): RouteDto = withContext(ioDispatcher) {
+        val newRoute = RouteValidation.validateCreate(request)
+        repository.create(userId, newRoute).toDto()
+    }
+
+    suspend fun list(filter: RouteFilter): RouteListResponse {
+        val validated = RouteValidation.validateFilter(filter)
+        val (items, total) = withContext(ioDispatcher) {
+            repository.list(validated) to repository.count(validated)
+        }
+        return RouteListResponse(
+            items = items.map { it.toSummaryDto() },
+            total = total,
+            limit = validated.limit,
+            offset = validated.offset,
+        )
+    }
+
+    suspend fun get(id: Long): RouteDto = withContext(ioDispatcher) {
+        repository.findActiveById(id)?.toDto() ?: throw notFound()
+    }
+
+    suspend fun update(userId: Long, id: Long, request: UpdateRouteRequest): RouteDto =
+        withContext(ioDispatcher) {
+            val current = repository.findActiveById(id) ?: throw notFound()
+            requireOwner(current, userId)
+            val patch = RouteValidation.validateUpdate(request)
+
+            val merged = current.copy(
+                title = patch.title.update(current.title),
+                description = patch.description.updateOrNull(current.description),
+                city = patch.city.updateOrNull(current.city),
+                type = patch.type.update(current.type),
+                difficulty = patch.difficulty.update(current.difficulty),
+                startsAt = patch.startsAt.updateOrNull(current.startsAt),
+                maxParticipants = patch.maxParticipants.update(current.maxParticipants),
+                interests = patch.interests.updateOrNull(current.interests),
+                status = patch.status.update(current.status),
+                version = current.version + 1,
+                updatedAt = clock(),
+            )
+
+            repository.update(merged)?.toDto() ?: throw notFound()
+        }
+
+    suspend fun replacePoints(userId: Long, id: Long, request: ReplaceRoutePointsRequest): RouteDto =
+        withContext(ioDispatcher) {
+            val current = repository.findActiveById(id) ?: throw notFound()
+            requireOwner(current, userId)
+            val points = RouteValidation.validatePoints(request.points)
+            repository.replacePoints(id, points)?.toDto() ?: throw notFound()
+        }
+
+    suspend fun delete(userId: Long, id: Long) {
+        withContext(ioDispatcher) {
+            val current = repository.findActiveById(id) ?: throw notFound()
+            requireOwner(current, userId)
+            if (!repository.softDelete(id)) throw notFound()
+        }
+    }
+
+    private fun requireOwner(route: RouteRecord, userId: Long) {
+        if (route.creatorId != userId) {
+            throw ForbiddenException("Only the route creator can modify this route")
+        }
+    }
+
+    private fun notFound() = NotFoundException("Route not found")
+}
+
+// ---------------------------------------------------------------------------
+// Domain record -> API DTO mapping
+// ---------------------------------------------------------------------------
+
+internal fun RouteRecord.toDto(): RouteDto = RouteDto(
+    id = id,
+    clientId = clientId?.toString(),
+    creatorId = creatorId,
+    creatorName = creatorName,
+    title = title,
+    description = description,
+    city = city,
+    type = type,
+    difficulty = difficulty,
+    startsAt = startsAt?.toIso(),
+    maxParticipants = maxParticipants,
+    currentParticipants = currentParticipants,
+    status = status,
+    interests = interests,
+    createdAt = createdAt.toIso(),
+    updatedAt = updatedAt.toIso(),
+    version = version,
+    points = points.map { it.toDto() },
+)
+
+internal fun RouteRecord.toSummaryDto(): RouteSummaryDto = RouteSummaryDto(
+    id = id,
+    clientId = clientId?.toString(),
+    creatorId = creatorId,
+    creatorName = creatorName,
+    title = title,
+    description = description,
+    city = city,
+    type = type,
+    difficulty = difficulty,
+    startsAt = startsAt?.toIso(),
+    maxParticipants = maxParticipants,
+    currentParticipants = currentParticipants,
+    status = status,
+    interests = interests,
+    createdAt = createdAt.toIso(),
+    updatedAt = updatedAt.toIso(),
+    version = version,
+)
+
+internal fun RoutePointRecord.toDto(): RoutePointDto = RoutePointDto(
+    id = id,
+    seq = seq,
+    latitude = latitude,
+    longitude = longitude,
+    kind = kind,
+)
+
+private fun OffsetDateTime.toIso(): String = toString()

@@ -1,33 +1,137 @@
 # 🚶 Walking Together Backend
 
+> **AI/DSH:** контекст и правила — [`AGENTS.md`](AGENTS.md), общий контекст — [`../AGENTS.md`](../AGENTS.md).
+> Актуальное состояние: Flyway V1/V2, env-конфиг, `/health`, 54 теста; доменные API — план.
+
 Backend-сервер для мобильного приложения **Walking Together** — платформы для совместных прогулок, создания маршрутов и поиска спутников.
+
+Kotlin 2.3 · Ktor 3.4 · Exposed 0.49 · PostgreSQL 16 · HikariCP · Flyway · JWT · BCrypt
 
 ---
 
 ## 🧱 Технологии
 
-* **Ktor** — backend framework
-* **Kotlin** — основной язык
-* **PostgreSQL** — база данных
-* **Exposed** — ORM
-* **HikariCP** — пул соединений
-* **JWT (Auth0)** — авторизация
-* **BCrypt** — хеширование паролей
+* **Ktor** — HTTP-сервер и плагины (ContentNegotiation, StatusPages, CallLogging, CORS, Compression)
+* **Exposed** — доступ к БД
+* **Flyway** — версионированные миграции схемы
+* **HikariCP** — пул соединений (10 соединений, таймауты)
+* **PostgreSQL 16**
+* **JWT (Auth0)** — access-токены HMAC256
+* **BCrypt** — хеширование паролей (cost 12)
+* **Logback** — логирование
 
 ---
 
-## 🚀 Функциональность (на текущий момент)
+## 🔐 Конфигурация (переменные окружения)
 
-### 🔐 Аутентификация
+Все секреты и настройки читаются из окружения. Значения по умолчанию есть **только** для не-секретных локальных параметров.
 
-* Регистрация пользователя (`/auth/register`)
-* Логин пользователя (`/auth/login`)
-* JWT авторизация
-* Защищённые эндпоинты
+| Переменная | Обязательна | По умолчанию | Назначение |
+|---|---|---|---|
+| `JWT_SECRET` | **да** (≥ 32 символов) | — | HMAC256-ключ подписи токенов |
+| `DB_PASSWORD` | **да** | — | Пароль PostgreSQL |
+| `DB_URL` | нет | `jdbc:postgresql://127.0.0.1:5432/walking_db` | JDBC URL |
+| `DB_USER` | нет | `walking` | Пользователь PostgreSQL |
+| `JWT_ISSUER` | нет | `walkingtogether` | `iss` токена |
+| `JWT_AUDIENCE` | нет | `walkingtogether` | `aud` токена |
+| `JWT_TTL_MINUTES` | нет | `60` | Время жизни access-токена |
+| `PORT` | нет | `8080` | HTTP-порт (`application.conf`: `port = ${?PORT}`) |
 
-### 👤 Пользователь
+Если `JWT_SECRET` или `DB_PASSWORD` не заданы (или `JWT_SECRET` короче 32 символов), приложение **падает на старте** с понятным сообщением — без «тихих» дефолтных секретов.
 
-* Получение текущего пользователя (`/me`)
+Скопируйте `.env.example` → `.env` (для Docker Compose) или задайте переменные в окружении IDE/терминала.
+
+```powershell
+# PowerShell, локальный запуск
+$env:JWT_SECRET   = ([guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N'))
+$env:DB_PASSWORD  = 'change-me'
+$env:DB_URL       = 'jdbc:postgresql://127.0.0.1:5432/walking_db'
+$env:DB_USER      = 'walking'
+$env:PORT         = '8080'
+```
+
+```bash
+# bash / zsh, локальный запуск
+export JWT_SECRET="$(openssl rand -hex 32)"
+export DB_PASSWORD="change-me"
+```
+
+> `local.properties` (путь к Android SDK) больше не отслеживается git и добавлен в `.gitignore`.
+
+---
+
+## 🗄️ База данных и миграции
+
+Схему создаёт **только Flyway** при старте приложения (`DatabaseFactory.init()`):
+
+```
+Flyway.configure()
+    .dataSource(hikariDataSource)
+    .baselineOnMigrate(true)
+    .baselineVersion("1")
+    .load()
+    .migrate()
+```
+
+Миграции лежат в `src/main/resources/db/migration`:
+
+| Файл | Содержимое |
+|---|---|
+| `V1__init_users.sql` | `users` (BIGSERIAL PK, `password_hash`, `email_verified`, `created_at`, `updated_at`) |
+| `V2__domain.sql` | доводит существующую `users` (rename `password`→`password_hash`, `id`→BIGINT, недостающие колонки) и создаёт `routes`, `route_points`, `walks`, `walk_participants`, `walk_track_points`, `chat_messages`, `notifications`, `invites` + индексы/триггеры |
+
+Особенности:
+
+* На **существующей** базе (таблица `users` уже создана старым `SchemaUtils.create`) Flyway делает **baseline версии 1** и применяет только `V2`. V1 при этом пропускается.
+* На **чистой** базе применяются V1 и V2.
+* `SchemaUtils.create()` из кода удалён — DDL в рантайме больше нет.
+* Триггеры: `users/routes/walks.updated_at`; пересчёт `routes.current_participants` при insert/delete в `walk_participants`.
+* Для локальной пересборки схемы (данных нет) удалите таблицы и функции и перезапустите приложение — Flyway создаст всё заново:
+
+```sql
+DROP TABLE IF EXISTS
+  walk_track_points, walk_participants, chat_messages, notifications, invites,
+  route_points, walks, routes, users, flyway_schema_history
+CASCADE;
+DROP FUNCTION IF EXISTS set_updated_at() CASCADE;
+DROP FUNCTION IF EXISTS sync_route_participants() CASCADE;
+```
+
+> Если оставить пользовательские функции в `public`, Flyway посчитает схему непустой и сделает baseline вместо применения V1 (V2 при этом сама создаст `users`, но история будет «baseline + V2»).
+
+---
+
+## 🚀 Запуск
+
+### Вариант 1 — локальный PostgreSQL
+
+1. Создайте БД и пользователя:
+
+```sql
+CREATE DATABASE walking_db;
+CREATE USER walking WITH PASSWORD 'change-me';
+GRANT ALL PRIVILEGES ON DATABASE walking_db TO walking;
+GRANT ALL ON SCHEMA public TO walking;
+```
+
+2. Задайте `JWT_SECRET` и `DB_PASSWORD` (см. выше) и запустите:
+
+```bash
+./gradlew run
+```
+
+Сервер: `http://127.0.0.1:8080`.
+
+### Вариант 2 — Docker Compose (PostgreSQL + приложение)
+
+```bash
+cp .env.example .env      # задайте POSTGRES_PASSWORD и JWT_SECRET
+docker compose up -d --build
+```
+
+`postgres` поднимается с healthcheck (`pg_isready`), `app` стартует только после `service_healthy`. Порт БД опубликован только на `127.0.0.1`.
+
+Сборка образа: multi-stage `Dockerfile` (`eclipse-temurin:21-jdk` → `eclipse-temurin:21-jre`), запуск от непривилегированного пользователя.
 
 ---
 
@@ -35,169 +139,150 @@ Backend-сервер для мобильного приложения **Walking 
 
 ```
 com.walkingtogether
-│
+├── Application.kt              # main, DI, module(), configureHttp()
 ├── core
-│   ├── database
-│   │   └── DatabaseFactory.kt
-│   └── security
-│       ├── JwtService.kt
-│       └── PasswordHasher.kt
-│
-├── features
-│   └── auth
-│       ├── AuthRoutes.kt
-│       ├── AuthService.kt
-│       ├── AuthRepository.kt
-│       ├── models
-│       │   ├── RegisterRequest.kt
-│       │   ├── LoginRequest.kt
-│       │   └── AuthResponse.kt
-│       └── table
-│           └── Users.kt
-│
-├── plugins
-│   ├── Routing.kt
-│   ├── Security.kt
-│   └── Serialization.kt
-│
-└── Application.kt
-```
-
----
-
-## ⚙️ Запуск проекта
-
-### 1. Убедись, что запущен PostgreSQL
-
-```sql
-CREATE DATABASE walking_db;
-CREATE USER walking WITH PASSWORD 'walking123';
-GRANT ALL PRIVILEGES ON DATABASE walking_db TO walking;
-```
-
----
-
-### 2. application.conf
-
-```
-ktor {
-    deployment {
-        port = 8080
-    }
-    application {
-        modules = [ com.walkingtogether.ApplicationKt.module ]
-    }
-}
-```
-
----
-
-### 3. Запуск
-
-Через IntelliJ / Android Studio:
-
-```
-Run → ApplicationKt.main()
-```
-
-Сервер поднимется на:
-
-```
-http://127.0.0.1:8080
+│   ├── config/AppConfig.kt     # env → конфигурация, fail-fast
+│   ├── database/DatabaseFactory.kt   # Hikari + Flyway + ping/close
+│   ├── http/                   # ApiException, ErrorResponse, HealthResponse
+│   └── security                # JwtService, PasswordHasher
+├── features/auth
+│   ├── AuthRoutes.kt           # /auth/register, /auth/login, /me, /auth/me
+│   ├── AuthService.kt          # suspend, withContext(Dispatchers.IO)
+│   ├── AuthValidation.kt       # email/password/username
+│   ├── AuthRepository.kt       # интерфейс + ExposedAuthRepository
+│   ├── models/                 # DTO + внутренний User
+│   └── table/Users.kt          # LongIdTable
+├── features/routes             # /api/v1/routes + points (Exposed + сервис + DTO)
+├── features/walks              # /api/v1/walks + track-points:batch
+├── plugins                     # Security, Serialization, StatusPages, HttpPlugins, Routing
+└── resources
+    ├── application.conf
+    └── db/migration/V1__init_users.sql, V2__domain.sql
 ```
 
 ---
 
 ## 🔑 API
 
-### 📌 Регистрация
+Базовый URL: `http://<host>:8080`. Формат ошибок — всегда JSON `{"error": "<код>", "message": "<текст>"}`.
 
-**POST** `/auth/register`
+### `GET /health`
+
+Проверяет БД (`SELECT 1`).
+
+```json
+{"status":"ok","database":"up","timestamp":"2026-01-01T00:00:00Z"}
+```
+
+`200 OK` — БД доступна, `503 Service Unavailable` + `{"status":"degraded","database":"down",...}` — нет.
+
+### `POST /auth/register`
 
 ```json
 {
   "email": "test@test.com",
-  "password": "123456"
+  "password": "123456",
+  "username": "walker"
 }
 ```
+
+`username` **необязателен**: если не передан (или пустой), сервер генерирует его из локальной части email.
+
+* `201 Created` → `{"token":"JWT"}`
+* `400` — невалидный email / пароль короче 6 / username вне 3..50 / битый JSON
+* `409` — email уже зарегистрирован (`error = "email_already_exists"`)
+
+### `POST /auth/login`
+
+```json
+{ "email": "test@test.com", "password": "123456" }
+```
+
+* `200 OK` → `{"token":"JWT"}`
+* `400` — невалидный email / пустой пароль
+* `401` — неверные креды (`error = "invalid_credentials"`)
+
+### `GET /me` (и `GET /auth/me`)
+
+Header: `Authorization: Bearer JWT_TOKEN`
+
+```json
+{ "id": 1, "email": "test@test.com", "username": "walker", "emailVerified": false }
+```
+
+* `401` — нет/битый/истёкший токен
+* `404` — пользователь из токена не найден
+
+### Domain API `/api/v1` (MVP)
+
+Все эндпоинты требуют `Authorization: Bearer JWT_TOKEN`.
+
+| Метод | Путь | Назначение |
+|---|---|---|
+| POST | `/api/v1/routes` | создать маршрут + точки |
+| GET | `/api/v1/routes` | лента (`limit`, `offset`, `city`, `type`, `difficulty`) |
+| GET | `/api/v1/routes/{id}` | детали + точки |
+| PUT | `/api/v1/routes/{id}` | обновить (владелец) |
+| PUT | `/api/v1/routes/{id}/points` | заменить точки (владелец) |
+| DELETE | `/api/v1/routes/{id}` | soft delete (владелец) |
+| POST | `/api/v1/walks` | начать прогулку |
+| GET | `/api/v1/walks` | история своих прогулок |
+| PATCH | `/api/v1/walks/{id}/finish` | завершить прогулку |
+| POST | `/api/v1/walks/{id}/track-points:batch` | батч GPS-точек (≤500, дедуп) |
+
+Чужой ресурс → `403`, отсутствующий → `404`, невалидные поля → `400` JSON.
+
+### Коды ошибок
+
+| HTTP | `error` | Когда |
+|---|---|---|
+| 400 | `validation_error` | невалидные поля или тело запроса |
+| 401 | `unauthorized` / `invalid_credentials` | нет токена / неверные креды |
+| 404 | `not_found` | пользователь/ресурс не найден |
+| 409 | `email_already_exists` | дубликат email |
+| 500 | `internal_error` | внутренняя ошибка (стектрейс не отдаётся, пишется в лог) |
 
 ---
 
-### 📌 Логин
+## 🧪 Тесты
 
-**POST** `/auth/login`
-
-```json
-{
-  "email": "test@test.com",
-  "password": "123456"
-}
+```bash
+./gradlew test
 ```
 
-Ответ:
+Тесты не требуют БД: `PasswordHasher`, `JwtService` (генерация/валидация/истёкший токен/чужой секрет), `AppConfig` (fail-fast), `AuthValidation`, `AuthService` на in-memory репозитории и Ktor-тесты API (`/health`, `/auth/register`, `/auth/login`, `/me`) через `testApplication`.
 
-```json
-{
-  "token": "JWT_TOKEN"
-}
-```
-
----
-
-### 📌 Получение текущего пользователя
-
-**GET** `/me`
-
-Header:
-
-```
-Authorization: Bearer JWT_TOKEN
-```
-
-Ответ:
-
-```json
-{
-  "userId": 2
-}
-```
+Полная сборка: `./gradlew build`.
 
 ---
 
 ## 🔐 Безопасность
 
-* Пароли хешируются через **BCrypt**
-* Используется **JWT (HMAC256)**
-* Claims:
-
-    * `userId`
-* Token expiration: 1 час
-
----
-
-## ⚠️ Важно
-
-* `issuer` и `audience` в `JwtService` и `Security.kt` должны совпадать
-* После изменения JWT настроек нужно заново логиниться
-* Перед использованием БД обязательно вызывается `DatabaseFactory.init()`
+* Пароли — BCrypt (cost 12), проверка длины ≤ 72 байт; хеш никогда не сериализуется в ответ.
+* JWT — HMAC256, секрет только из env; проверяются `iss`, `aud`, `exp`, claim `userId` (Long).
+* Единый JSON-контракт ошибок, без стектрейсов и внутренних текстов.
+* Email нормализуется (`trim` + `lowercase`), уникальный индекс `lower(email)`.
+* Дубликат email → `409`, а не `400`, что не даёт клиенту путать конфликт с валидацией.
+* Логи запросов — без заголовков/query-строк, секреты не логируются.
+* CORS настроен (для Android не нужен, для web-клиентов — да); перед публичным деплоем ограничьте `anyHost()`.
+* Скомпрометированные ранее значения (JWT-секрет, пароль БД из истории git) считаются недействительными — их нужно ротировать и вычистить из истории (`git filter-repo`).
 
 ---
 
 ## 🛣 Планы развития
 
-* [ ] Получение профиля пользователя (email, id)
-* [ ] Проверка на уникальность email
-* [ ] Refresh Token
-* [ ] Роли пользователей
-* [ ] CRUD маршрутов
-* [ ] Поиск пользователей
+* [x] Вынос секретов в env и fail-fast
+* [x] Flyway-миграции и доменная схема (маршруты, прогулки, участники, треки, чат, уведомления, инвайты)
+* [x] Единый JSON-контракт ошибок, `/health`, валидация, тесты
+* [ ] Refresh-токены и отзыв сессий
+* [ ] Верификация email
+* [x] CRUD-эндпоинты домена: `/api/v1/routes` (+ points), `/api/v1/walks` (+ track-points:batch)
+* [ ] Участники/инвайты, чат, уведомления
 * [ ] WebSocket для совместных прогулок
-* [ ] Интеграция с Android клиентом
+* [ ] Rate limiting на `/auth/*`
 
 ---
 
 ## 👨‍💻 Автор
 
 Проект разрабатывается в рамках pet-проекта **Walking Together** 🚶‍♂️
-
----

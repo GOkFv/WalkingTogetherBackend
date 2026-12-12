@@ -1,18 +1,42 @@
-version: '3.8'
-
 services:
   postgres:
     image: postgres:16
     container_name: walking_together_db
-    restart: always
+    restart: unless-stopped
     environment:
-      POSTGRES_USER: walking
-      POSTGRES_PASSWORD: walking123
-      POSTGRES_DB: walking_db
+      POSTGRES_USER: ${POSTGRES_USER:-walking}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-walking_db}
     ports:
-      - "5432:5432"
+      # Bind to localhost by default: the database must not be exposed publicly.
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  app:
+    build: .
+    container_name: walking_together_backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-walking_db}
+      DB_USER: ${POSTGRES_USER:-walking}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      JWT_ISSUER: ${JWT_ISSUER:-walkingtogether}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-walkingtogether}
+      JWT_TTL_MINUTES: ${JWT_TTL_MINUTES:-60}
+      PORT: "8080"
+    ports:
+      - "${PORT:-8080}:8080"
 
 volumes:
   postgres_data:

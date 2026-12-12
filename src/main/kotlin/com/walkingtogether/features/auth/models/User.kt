@@ -1,11 +1,16 @@
 package com.walkingtogether.features.auth.models
 
-import kotlinx.serialization.Serializable
+import java.time.OffsetDateTime
 
-@Serializable
+/**
+ * Internal user entity. Deliberately NOT `@Serializable`: [passwordHash] must never
+ * be leaked through the API — use [UserResponse] for responses.
+ */
 data class User(
-    val id: Int,
+    val id: Long,
     val email: String,
     val passwordHash: String,
-    val username: String
+    val username: String,
+    val emailVerified: Boolean,
+    val createdAt: OffsetDateTime,
 )

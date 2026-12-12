@@ -1,67 +1,102 @@
 package com.walkingtogether.features.auth
 
+import com.walkingtogether.core.http.ConflictException
+import com.walkingtogether.core.http.NotFoundException
+import com.walkingtogether.core.http.UnauthorizedException
 import com.walkingtogether.core.security.JwtService
 import com.walkingtogether.core.security.PasswordHasher
 import com.walkingtogether.features.auth.models.AuthResponse
 import com.walkingtogether.features.auth.models.LoginRequest
 import com.walkingtogether.features.auth.models.RegisterRequest
 import com.walkingtogether.features.auth.models.UserResponse
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.jetbrains.exposed.exceptions.ExposedSQLException
+import java.sql.SQLException
 
+/**
+ * Authentication business logic. All blocking work (BCrypt and JDBC via [AuthRepository])
+ * runs on an IO dispatcher; methods are suspend and can be safely called from Ktor handlers.
+ */
 class AuthService(
     private val repository: AuthRepository,
-    private val hasher: PasswordHasher,
-    private val jwtService: JwtService
+    val jwtService: JwtService,
+    private val hasher: PasswordHasher = PasswordHasher(),
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
 
-    fun register(request: RegisterRequest): AuthResponse {
-
-        val existingUser = repository.findByEmail(request.email)
-        if (existingUser != null) {
-            throw IllegalArgumentException("User already exists")
-        }
-
-        val hashedPassword = hasher.hash(request.password)
-
-        val username = request.email.substringBefore("@") // временно
-
-        val userId = repository.createUser(
-            email = request.email,
-            passwordHash = hashedPassword,
-            username = username
-        )
-
-        val token = jwtService.generateToken(userId)
-
-        return AuthResponse(token)
+    /** Used to keep login timing similar for existing and non-existing accounts. */
+    private val dummyPasswordHash: String by lazy {
+        hasher.hash("timing-equalizer-not-a-real-password")
     }
 
-    fun login(request: LoginRequest): AuthResponse {
+    suspend fun register(request: RegisterRequest): AuthResponse {
+        val registration = AuthValidation.validateRegister(request)
 
-        val user = repository.findByEmail(request.email)
-            ?: throw IllegalArgumentException("Invalid credentials")
+        val alreadyExists = withContext(ioDispatcher) {
+            repository.emailExists(registration.email)
+        }
+        if (alreadyExists) throw emailAlreadyRegistered()
 
-        val isValid = hasher.verify(
-            request.password,
-            user.passwordHash
-        )
-
-        if (!isValid) {
-            throw IllegalArgumentException("Invalid credentials")
+        val passwordHash = withContext(ioDispatcher) {
+            hasher.hash(registration.password)
         }
 
-        val token = jwtService.generateToken(user.id)
+        val userId = try {
+            withContext(ioDispatcher) {
+                repository.createUser(
+                    email = registration.email,
+                    passwordHash = passwordHash,
+                    username = registration.username,
+                )
+            }
+        } catch (e: ExposedSQLException) {
+            // Race with a concurrent registration: the unique index is the source of truth.
+            if (e.isUniqueViolation()) throw emailAlreadyRegistered() else throw e
+        }
 
-        return AuthResponse(token)
+        return AuthResponse(token = jwtService.generateToken(userId))
     }
 
-    fun getMe(userId: Int): UserResponse {
-        val user = repository.findById(userId)
-            ?: throw IllegalArgumentException("User not found")
+    suspend fun login(request: LoginRequest): AuthResponse {
+        val (email, password) = AuthValidation.validateLogin(request.email, request.password)
+
+        val user = withContext(ioDispatcher) { repository.findByEmail(email) }
+
+        val passwordMatches = withContext(ioDispatcher) {
+            hasher.verify(password, user?.passwordHash ?: dummyPasswordHash)
+        }
+
+        if (user == null || !passwordMatches) throw invalidCredentials()
+
+        return AuthResponse(token = jwtService.generateToken(user.id))
+    }
+
+    suspend fun getMe(userId: Long): UserResponse {
+        val user = withContext(ioDispatcher) { repository.findById(userId) }
+            ?: throw NotFoundException("User not found")
 
         return UserResponse(
             id = user.id,
             email = user.email,
-            username = user.username
+            username = user.username,
+            emailVerified = user.emailVerified,
         )
+    }
+
+    private fun emailAlreadyRegistered(): ConflictException =
+        ConflictException("Email is already registered", "email_already_exists")
+
+    private fun invalidCredentials(): UnauthorizedException =
+        UnauthorizedException("Invalid email or password", "invalid_credentials")
+
+    private fun Throwable.isUniqueViolation(): Boolean =
+        generateSequence(this) { it.cause }
+            .filterIsInstance<SQLException>()
+            .any { it.sqlState == UNIQUE_VIOLATION_SQL_STATE }
+
+    private companion object {
+        const val UNIQUE_VIOLATION_SQL_STATE = "23505"
     }
 }

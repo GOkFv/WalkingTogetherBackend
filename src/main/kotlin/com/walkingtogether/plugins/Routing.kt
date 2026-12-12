@@ -1,13 +1,58 @@
 package com.walkingtogether.plugins
 
+import com.walkingtogether.core.database.DatabaseFactory
+import com.walkingtogether.core.http.HealthResponse
 import com.walkingtogether.features.auth.AuthService
 import com.walkingtogether.features.auth.authRoutes
-import io.ktor.server.application.*
-import io.ktor.server.routing.*
+import com.walkingtogether.features.routes.ExposedRouteRepository
+import com.walkingtogether.features.routes.RouteService
+import com.walkingtogether.features.routes.routeRoutes
+import com.walkingtogether.features.walks.ExposedWalkRepository
+import com.walkingtogether.features.walks.WalkService
+import com.walkingtogether.features.walks.walkRoutes
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.Application
+import io.ktor.server.application.call
+import io.ktor.server.auth.authenticate
+import io.ktor.server.response.respond
+import io.ktor.server.routing.get
+import io.ktor.server.routing.route
+import io.ktor.server.routing.routing
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.time.Instant
 
-fun Application.configureRouting(authService: AuthService) {
-
+fun Application.configureRouting(
+    authService: AuthService,
+    healthCheck: () -> Boolean = DatabaseFactory::ping,
+    // Defaults keep the wiring in one place for the real server; tests inject
+    // in-memory implementations explicitly.
+    routeService: RouteService = RouteService(ExposedRouteRepository()),
+    walkService: WalkService = WalkService(ExposedWalkRepository()),
+) {
     routing {
+        get("/health") {
+            val databaseUp = withContext(Dispatchers.IO) { healthCheck() }
+            val status = if (databaseUp) HttpStatusCode.OK else HttpStatusCode.ServiceUnavailable
+
+            call.respond(
+                status,
+                HealthResponse(
+                    status = if (databaseUp) "ok" else "degraded",
+                    database = if (databaseUp) "up" else "down",
+                    timestamp = Instant.now().toString(),
+                ),
+            )
+        }
+
         authRoutes(authService)
+
+        // MVP simplification: every domain endpoint requires a valid JWT.
+        route("/api/v1") {
+            authenticate("auth-jwt") {
+                routeRoutes(routeService)
+                walkRoutes(walkService)
+            }
+        }
     }
 }

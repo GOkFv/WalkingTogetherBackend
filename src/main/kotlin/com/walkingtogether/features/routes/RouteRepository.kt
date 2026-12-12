@@ -1,0 +1,247 @@
+package com.walkingtogether.features.routes
+
+import com.walkingtogether.core.database.isUniqueViolation
+import com.walkingtogether.core.http.ConflictException
+import com.walkingtogether.features.auth.table.Users
+import com.walkingtogether.features.routes.table.RoutePointsTable
+import com.walkingtogether.features.routes.table.RoutesTable
+import org.jetbrains.exposed.dao.id.EntityID
+import org.jetbrains.exposed.exceptions.ExposedSQLException
+import org.jetbrains.exposed.sql.Op
+import org.jetbrains.exposed.sql.ResultRow
+import org.jetbrains.exposed.sql.SortOrder
+import org.jetbrains.exposed.sql.and
+import org.jetbrains.exposed.sql.batchInsert
+import org.jetbrains.exposed.sql.deleteWhere
+import org.jetbrains.exposed.sql.insertAndGetId
+import org.jetbrains.exposed.sql.selectAll
+import org.jetbrains.exposed.sql.transactions.transaction
+import org.jetbrains.exposed.sql.update
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
+import java.util.UUID
+
+// ---------------------------------------------------------------------------
+// Internal domain records (not serializable: API shapes live in models/)
+// ---------------------------------------------------------------------------
+
+data class RoutePointRecord(
+    val id: Long,
+    val seq: Int,
+    val latitude: Double,
+    val longitude: Double,
+    val kind: String,
+)
+
+data class RouteRecord(
+    val id: Long,
+    val clientId: UUID?,
+    val creatorId: Long,
+    val creatorName: String,
+    val title: String,
+    val description: String?,
+    val city: String?,
+    val type: String,
+    val difficulty: String,
+    val startsAt: OffsetDateTime?,
+    val maxParticipants: Int,
+    val currentParticipants: Int,
+    val status: String,
+    val interests: String?,
+    val createdAt: OffsetDateTime,
+    val updatedAt: OffsetDateTime,
+    val version: Int,
+    val points: List<RoutePointRecord> = emptyList(),
+)
+
+/**
+ * Persistence boundary for routes. Implementations may perform blocking JDBC calls:
+ * callers (see [RouteService]) run them on an IO dispatcher.
+ *
+ * Only non-deleted routes are visible: every method filters `deleted_at IS NULL`.
+ */
+interface RouteRepository {
+
+    suspend fun create(ownerId: Long, route: NewRoute): RouteRecord
+
+    suspend fun findActiveById(id: Long): RouteRecord?
+
+    /** Feed listing: non-deleted routes ordered by `starts_at ASC NULLS LAST, id`. */
+    suspend fun list(filter: RouteFilter): List<RouteRecord>
+
+    suspend fun count(filter: RouteFilter): Long
+
+    /** Writes all mutable columns of [route] and returns the persisted state. */
+    suspend fun update(route: RouteRecord): RouteRecord?
+
+    /** Full replacement of a route's points; bumps the parent `version`/`updated_at`. */
+    suspend fun replacePoints(routeId: Long, points: List<NewRoutePoint>): RouteRecord?
+
+    /** Soft delete (`deleted_at = now()`); `true` when an active row was updated. */
+    suspend fun softDelete(id: Long): Boolean
+}
+
+class ExposedRouteRepository : RouteRepository {
+
+    override suspend fun create(ownerId: Long, route: NewRoute): RouteRecord = transaction {
+        val routeId = try {
+            RoutesTable.insertAndGetId {
+                it[RoutesTable.clientId] = route.clientId
+                it[RoutesTable.creatorId] = EntityID(ownerId, Users)
+                it[RoutesTable.title] = route.title
+                it[RoutesTable.description] = route.description
+                it[RoutesTable.city] = route.city
+                it[RoutesTable.type] = route.type
+                it[RoutesTable.difficulty] = route.difficulty
+                it[RoutesTable.startsAt] = route.startsAt
+                it[RoutesTable.maxParticipants] = route.maxParticipants
+                it[RoutesTable.interests] = route.interests
+            }.value
+        } catch (e: ExposedSQLException) {
+            if (e.isUniqueViolation()) {
+                throw ConflictException("Route with this clientId already exists", "client_id_conflict")
+            }
+            throw e
+        }
+
+        insertPoints(routeId, route.points)
+        requireNotNull(load(routeId)) { "Route $routeId was not found right after insertion" }
+    }
+
+    override suspend fun findActiveById(id: Long): RouteRecord? = transaction { load(id) }
+
+    override suspend fun list(filter: RouteFilter): List<RouteRecord> = transaction {
+        routesWithCreator.selectAll()
+            .where(activePredicate(filter))
+            .orderBy(RoutesTable.startsAt to SortOrder.ASC_NULLS_LAST, RoutesTable.id to SortOrder.ASC)
+            .limit(filter.limit, filter.offset.toLong())
+            .map { it.toRouteRecord() }
+    }
+
+    override suspend fun count(filter: RouteFilter): Long = transaction {
+        routesWithCreator.selectAll().where(activePredicate(filter)).count()
+    }
+
+    override suspend fun update(route: RouteRecord): RouteRecord? = transaction {
+        val updated = RoutesTable.update({ RoutesTable.id eq EntityID(route.id, RoutesTable) }) {
+            it[RoutesTable.title] = route.title
+            it[RoutesTable.description] = route.description
+            it[RoutesTable.city] = route.city
+            it[RoutesTable.type] = route.type
+            it[RoutesTable.difficulty] = route.difficulty
+            it[RoutesTable.startsAt] = route.startsAt
+            it[RoutesTable.maxParticipants] = route.maxParticipants
+            it[RoutesTable.interests] = route.interests
+            it[RoutesTable.status] = route.status
+            it[RoutesTable.version] = route.version
+            it[RoutesTable.updatedAt] = route.updatedAt
+        }
+        if (updated == 0) null else load(route.id)
+    }
+
+    override suspend fun replacePoints(routeId: Long, points: List<NewRoutePoint>): RouteRecord? = transaction {
+        val current = RoutesTable.select(RoutesTable.version)
+            .where { (RoutesTable.id eq EntityID(routeId, RoutesTable)) and RoutesTable.deletedAt.isNull() }
+            .limit(1)
+            .singleOrNull() ?: return@transaction null
+
+        // Unique (route_id, seq) makes a full replacement a delete-then-insert inside one transaction.
+        RoutePointsTable.deleteWhere { pointsOfRoutePredicate(routeId) }
+        insertPoints(routeId, points)
+
+        RoutesTable.update({ RoutesTable.id eq EntityID(routeId, RoutesTable) }) {
+            it[version] = current[RoutesTable.version] + 1
+            it[updatedAt] = OffsetDateTime.now(ZoneOffset.UTC)
+        }
+
+        load(routeId)
+    }
+
+    override suspend fun softDelete(id: Long): Boolean = transaction {
+        val current = RoutesTable.select(RoutesTable.version)
+            .where { (RoutesTable.id eq EntityID(id, RoutesTable)) and RoutesTable.deletedAt.isNull() }
+            .limit(1)
+            .singleOrNull() ?: return@transaction false
+
+        RoutesTable.update({ RoutesTable.id eq EntityID(id, RoutesTable) }) {
+            it[deletedAt] = OffsetDateTime.now(ZoneOffset.UTC)
+            it[version] = current[RoutesTable.version] + 1
+        } > 0
+    }
+
+    // -----------------------------------------------------------------------
+    // Helpers
+    // -----------------------------------------------------------------------
+
+    private val routesWithCreator = RoutesTable innerJoin Users
+
+    private fun load(routeId: Long): RouteRecord? {
+        val row = routesWithCreator.selectAll()
+            .where { (RoutesTable.id eq EntityID(routeId, RoutesTable)) and RoutesTable.deletedAt.isNull() }
+            .limit(1)
+            .singleOrNull() ?: return null
+
+        return row.toRouteRecord().copy(points = loadPoints(routeId))
+    }
+
+    private fun loadPoints(routeId: Long): List<RoutePointRecord> =
+        RoutePointsTable.selectAll()
+            .where { RoutePointsTable.routeId eq EntityID(routeId, RoutesTable) }
+            .orderBy(RoutePointsTable.seq to SortOrder.ASC)
+            .map { it.toPointRecord() }
+
+    private fun insertPoints(routeId: Long, points: List<NewRoutePoint>) {
+        if (points.isEmpty()) return
+        // Exposed batchInsert cannot rely on DB defaults (created_at/updated_at are NOT NULL
+        // with DEFAULT now() in Flyway), so timestamps are provided explicitly.
+        val now = OffsetDateTime.now(ZoneOffset.UTC)
+        RoutePointsTable.batchInsert(points) { point ->
+            this[RoutePointsTable.routeId] = EntityID(routeId, RoutesTable)
+            this[RoutePointsTable.seq] = point.seq
+            this[RoutePointsTable.latitude] = point.latitude
+            this[RoutePointsTable.longitude] = point.longitude
+            this[RoutePointsTable.kind] = point.kind
+            this[RoutePointsTable.createdAt] = now
+            this[RoutePointsTable.updatedAt] = now
+        }
+    }
+
+    private fun pointsOfRoutePredicate(routeId: Long): Op<Boolean> =
+        Op.build { RoutePointsTable.routeId eq EntityID(routeId, RoutesTable) }
+
+    private fun activePredicate(filter: RouteFilter): Op<Boolean> = Op.build {
+        var predicate: Op<Boolean> = RoutesTable.deletedAt.isNull()
+        filter.city?.let { predicate = predicate and (RoutesTable.city eq it) }
+        filter.type?.let { predicate = predicate and (RoutesTable.type eq it) }
+        filter.difficulty?.let { predicate = predicate and (RoutesTable.difficulty eq it) }
+        predicate
+    }
+
+    private fun ResultRow.toRouteRecord(): RouteRecord = RouteRecord(
+        id = this[RoutesTable.id].value,
+        clientId = this[RoutesTable.clientId],
+        creatorId = this[RoutesTable.creatorId].value,
+        creatorName = this[Users.username],
+        title = this[RoutesTable.title],
+        description = this[RoutesTable.description],
+        city = this[RoutesTable.city],
+        type = this[RoutesTable.type],
+        difficulty = this[RoutesTable.difficulty],
+        startsAt = this[RoutesTable.startsAt],
+        maxParticipants = this[RoutesTable.maxParticipants],
+        currentParticipants = this[RoutesTable.currentParticipants],
+        status = this[RoutesTable.status],
+        interests = this[RoutesTable.interests],
+        createdAt = this[RoutesTable.createdAt],
+        updatedAt = this[RoutesTable.updatedAt],
+        version = this[RoutesTable.version],
+    )
+
+    private fun ResultRow.toPointRecord(): RoutePointRecord = RoutePointRecord(
+        id = this[RoutePointsTable.id].value,
+        seq = this[RoutePointsTable.seq],
+        latitude = this[RoutePointsTable.latitude],
+        longitude = this[RoutePointsTable.longitude],
+        kind = this[RoutePointsTable.kind],
+    )
+}

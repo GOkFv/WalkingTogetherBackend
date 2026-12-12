@@ -1,0 +1,69 @@
+package com.walkingtogether.features
+
+import com.walkingtogether.configureHttp
+import com.walkingtogether.core.security.JwtService
+import com.walkingtogether.core.security.PasswordHasher
+import com.walkingtogether.features.auth.AuthService
+import com.walkingtogether.features.auth.InMemoryAuthRepository
+import com.walkingtogether.features.routes.RouteRepository
+import com.walkingtogether.features.routes.RouteService
+import com.walkingtogether.features.walks.WalkRepository
+import com.walkingtogether.features.walks.WalkService
+import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.header
+import io.ktor.http.HttpHeaders
+import io.ktor.server.testing.ApplicationTestBuilder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.double
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+
+/** Shared Ktor test-host wiring for the domain API (no database, no real secrets). */
+private const val TEST_JWT_SECRET = "domain-test-secret-0123456789-abcdef"
+
+fun domainJwtService(): JwtService = JwtService(
+    secret = TEST_JWT_SECRET,
+    issuer = "test-issuer",
+    audience = "test-audience",
+)
+
+fun ApplicationTestBuilder.installDomainApp(
+    jwtService: JwtService,
+    routeRepository: RouteRepository,
+    walkRepository: WalkRepository,
+) {
+    application {
+        configureHttp(
+            authService = AuthService(
+                repository = InMemoryAuthRepository(),
+                jwtService = jwtService,
+                hasher = PasswordHasher(cost = 4),
+                ioDispatcher = Dispatchers.Unconfined,
+            ),
+            healthCheck = { true },
+            routeService = RouteService(routeRepository, Dispatchers.Unconfined),
+            walkService = WalkService(walkRepository, Dispatchers.Unconfined),
+        )
+    }
+}
+
+fun HttpRequestBuilder.bearer(token: String) {
+    header(HttpHeaders.Authorization, "Bearer $token")
+}
+
+fun jsonOf(raw: String): JsonObject = Json.parseToJsonElement(raw).jsonObject
+
+fun JsonObject.text(field: String): String = getValue(field).jsonPrimitive.content
+
+fun JsonObject.number(field: String): Long = getValue(field).jsonPrimitive.long
+
+fun JsonObject.decimal(field: String): Double = getValue(field).jsonPrimitive.double
+
+fun JsonObject.array(field: String): JsonArray = getValue(field).jsonArray
+
+fun JsonObject.obj(field: String): JsonObject = getValue(field).jsonObject

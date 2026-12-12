@@ -1,0 +1,70 @@
+package com.walkingtogether.features.walks
+
+import com.walkingtogether.core.http.ConflictException
+import java.time.OffsetDateTime
+
+/** In-memory [WalkRepository] for unit and Ktor tests (no database required). */
+class InMemoryWalkRepository : WalkRepository {
+
+    private val walks = linkedMapOf<Long, WalkRecord>()
+    private val trackSequences = mutableMapOf<Long, MutableSet<Int>>()
+    private var nextId = 1L
+
+    override suspend fun create(userId: Long, walk: NewWalk): WalkRecord {
+        if (walk.clientId != null && walks.values.any { it.clientId == walk.clientId }) {
+            throw ConflictException("Walk with this clientId already exists", "client_id_conflict")
+        }
+        return WalkRecord(
+            id = nextId++,
+            clientId = walk.clientId,
+            userId = userId,
+            routeId = walk.routeId,
+            mode = walk.mode,
+            status = WalkValidation.STATUS_IN_PROGRESS,
+            title = walk.title,
+            startedAt = walk.startedAt,
+            finishedAt = null,
+            distanceKm = 0.0,
+            avgSpeedKmh = null,
+            createdAt = walk.startedAt,
+            updatedAt = walk.startedAt,
+            version = 1,
+        ).also { record ->
+            walks[record.id] = record
+            trackSequences[record.id] = mutableSetOf()
+        }
+    }
+
+    override suspend fun findActiveById(id: Long): WalkRecord? = walks[id]
+
+    override suspend fun update(walk: WalkRecord): WalkRecord? {
+        if (!walks.containsKey(walk.id)) return null
+        walks[walk.id] = walk
+        return walk
+    }
+
+    override suspend fun insertTrackPoints(walkId: Long, points: List<NewTrackPoint>): Int {
+        val sequences = trackSequences.getOrPut(walkId) { mutableSetOf() }
+        var inserted = 0
+        points.forEach { point ->
+            if (sequences.add(point.seq)) inserted++
+        }
+        return inserted
+    }
+
+    override suspend fun listByUser(userId: Long, limit: Int, offset: Int): List<WalkRecord> =
+        walks.values
+            .filter { it.userId == userId }
+            .sortedWith(compareByDescending<WalkRecord> { it.startedAt }.thenByDescending { it.id })
+            .drop(offset)
+            .take(limit)
+
+    override suspend fun countByUser(userId: Long): Long =
+        walks.values.count { it.userId == userId }.toLong()
+
+    fun trackPointCount(walkId: Long): Int = trackSequences[walkId]?.size ?: 0
+
+    fun storedWalk(id: Long): WalkRecord? = walks[id]
+
+    fun updatedAtOf(id: Long): OffsetDateTime? = walks[id]?.updatedAt
+}
