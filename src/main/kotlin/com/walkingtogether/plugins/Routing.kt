@@ -4,6 +4,9 @@ import com.walkingtogether.core.database.DatabaseFactory
 import com.walkingtogether.core.http.HealthResponse
 import com.walkingtogether.features.auth.AuthService
 import com.walkingtogether.features.auth.authRoutes
+import com.walkingtogether.features.invites.ExposedInviteRepository
+import com.walkingtogether.features.invites.InviteService
+import com.walkingtogether.features.invites.inviteRoutes
 import com.walkingtogether.features.participants.ExposedParticipantRepository
 import com.walkingtogether.features.participants.ParticipantService
 import com.walkingtogether.features.participants.participantRoutes
@@ -33,6 +36,7 @@ fun Application.configureRouting(
     routeService: RouteService = RouteService(ExposedRouteRepository()),
     walkService: WalkService = WalkService(ExposedWalkRepository()),
     participantService: ParticipantService = ParticipantService(ExposedParticipantRepository()),
+    inviteService: InviteService = InviteService(ExposedRouteRepository(), ExposedInviteRepository()),
 ) {
     routing {
         get("/health") {
@@ -57,6 +61,7 @@ fun Application.configureRouting(
                 routeRoutes(routeService)
                 walkRoutes(walkService)
                 participantRoutes(participantService)
+                inviteRoutes(inviteService)
             }
         }
     }

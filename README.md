@@ -1,7 +1,7 @@
 # 🚶 Walking Together Backend
 
 > **AI/DSH:** контекст и правила — [`AGENTS.md`](AGENTS.md), общий контекст — [`../AGENTS.md`](../AGENTS.md).
-> Актуальное состояние: Flyway V1/V2, env-конфиг, `/health`, `/api/v1/routes` (+ участники), `/api/v1/walks`, 101 тест.
+> Актуальное состояние: Flyway V1/V2, env-конфиг, `/health`, `/api/v1/routes` (+ участники, инвайты), `/api/v1/walks`, 121 тест.
 
 Backend-сервер для мобильного приложения **Walking Together** — платформы для совместных прогулок, создания маршрутов и поиска спутников.
 
@@ -154,6 +154,7 @@ com.walkingtogether
 │   └── table/Users.kt          # LongIdTable
 ├── features/routes             # /api/v1/routes + points (Exposed + сервис + DTO)
 ├── features/participants       # /api/v1/routes/{id}/join + /participants (участники)
+├── features/invites            # /api/v1/routes/{id}/invites + /invites/{code}[/accept]
 ├── features/walks              # /api/v1/walks + track-points:batch
 ├── plugins                     # Security, Serialization, StatusPages, HttpPlugins, Routing
 └── resources
@@ -229,6 +230,9 @@ Header: `Authorization: Bearer JWT_TOKEN`
 | POST | `/api/v1/routes/{id}/join` | вступить (идемпотентно: `201` новый, `200` повторный) |
 | DELETE | `/api/v1/routes/{id}/join` | выйти (идемпотентно `200`, если не участник) |
 | GET | `/api/v1/routes/{id}/participants` | участники: `{items, total, currentParticipants, maxParticipants}` |
+| POST | `/api/v1/routes/{id}/invites` | создать инвайт (только владелец; идемпотентно) |
+| GET | `/api/v1/invites/{code}` | превью инвайта |
+| POST | `/api/v1/invites/{code}/accept` | принять инвайт (идемпотентно) |
 | POST | `/api/v1/walks` | начать прогулку |
 | GET | `/api/v1/walks` | история своих прогулок |
 | PATCH | `/api/v1/walks/{id}/finish` | завершить прогулку |
@@ -251,6 +255,25 @@ Header: `Authorization: Bearer JWT_TOKEN`
 
 `currentParticipants` читается из `routes` после операции (его пересчитывают триггеры), поэтому ответы всегда отражают состояние БД. Повторный join не создаёт дубль; лимит мест → `409 route_full`.
 
+Инвайты (короткие коды, создаёт только владелец маршрута):
+
+```json
+// POST /api/v1/routes/1/invites  {"expiresInHours":24,"maxUses":10} -> 201 (новый) / 200 (активный уже есть)
+{"code":"K7M4PQ2X","routeId":1,"expiresAt":"2026-05-02T09:00:00Z","maxUses":10,"uses":0}
+
+// GET /api/v1/invites/K7M4PQ2X -> 200; 404 если код не найден/истёк/исчерпан/маршрут удалён
+{"code":"K7M4PQ2X","routeId":1,"routeTitle":"Прогулка","creatorName":"alice","expiresAt":"2026-05-02T09:00:00Z","maxUses":10,"uses":0,"route":{"id":1,"...":"..."}}
+
+// POST /api/v1/invites/K7M4PQ2X/accept -> 201 (первый раз) / 200 (уже участник)
+{"code":"K7M4PQ2X","routeId":1,"userId":2,"userName":"bob","joinedAt":"2026-05-01T09:00:00Z","uses":1,"maxUses":10,"currentParticipants":1,"maxParticipants":5,"alreadyParticipant":false}
+```
+
+* Код — 8 символов `SecureRandom` из алфавита без похожих `0/O/1/I`; коллизии ретраятся (в БД `invites.code UNIQUE`).
+* `expiresInHours` 1..168 (по умолчанию 24), `maxUses` 1..100 (по умолчанию 10).
+* Создание идемпотентно: пока код активен (не истёк, `uses < maxUses`), повторный `POST` возвращает его же.
+* Повторный accept не увеличивает `uses`; инкремент и вставка в `walk_participants` идут в одной транзакции.
+* Чужой маршрут → `403`, отсутствующий/удалённый → `404`, конфликты → `409 invite_expired` / `invite_exhausted` / `route_full`.
+
 ### Коды ошибок
 
 | HTTP | `error` | Когда |
@@ -260,6 +283,8 @@ Header: `Authorization: Bearer JWT_TOKEN`
 | 404 | `not_found` | пользователь/ресурс не найден |
 | 409 | `email_already_exists` | дубликат email |
 | 409 | `route_full` | в маршруте нет свободных мест (`currentParticipants >= maxParticipants`) |
+| 409 | `invite_expired` | срок действия инвайта истёк |
+| 409 | `invite_exhausted` | исчерпан лимит использований инвайта (`uses >= maxUses`) |
 | 500 | `internal_error` | внутренняя ошибка (стектрейс не отдаётся, пишется в лог) |
 
 ---
@@ -270,7 +295,7 @@ Header: `Authorization: Bearer JWT_TOKEN`
 ./gradlew test
 ```
 
-Тесты не требуют БД (101 тест): `PasswordHasher`, `JwtService` (генерация/валидация/истёкший токен/чужой секрет), `AppConfig` (fail-fast), `AuthValidation`, `AuthService` на in-memory репозитории и Ktor-тесты API (`/health`, `/auth/*`, `/api/v1/routes`, `/api/v1/walks`, участники маршрута) через `testApplication`. In-memory репозитории повторяют семантику БД: unique-ключи, soft delete и пересчёт `currentParticipants` при join/leave.
+Тесты не требуют БД (121 тест): `PasswordHasher`, `JwtService` (генерация/валидация/истёкший токен/чужой секрет), `AppConfig` (fail-fast), `AuthValidation`, `AuthService` на in-memory репозитории и Ktor-тесты API (`/health`, `/auth/*`, `/api/v1/routes`, `/api/v1/walks`, участники маршрута, инвайты) через `testApplication`. In-memory репозитории повторяют семантику БД: unique-ключи, soft delete и пересчёт `currentParticipants` при join/leave.
 
 Полная сборка: `./gradlew build`.
 
@@ -298,7 +323,8 @@ Header: `Authorization: Bearer JWT_TOKEN`
 * [ ] Верификация email
 * [x] CRUD-эндпоинты домена: `/api/v1/routes` (+ points), `/api/v1/walks` (+ track-points:batch)
 * [x] Участники маршрута: join/leave/participants (идемпотентно, лимит мест `409 route_full`)
-* [ ] Инвайты, чат, уведомления
+* [x] Инвайты: короткие коды, превью, идемпотентный accept (`409 invite_expired`/`invite_exhausted`/`route_full`)
+* [ ] Чат, уведомления
 * [ ] WebSocket для совместных прогулок
 * [ ] Rate limiting на `/auth/*`
 

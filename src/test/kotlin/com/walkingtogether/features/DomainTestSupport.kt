@@ -5,6 +5,9 @@ import com.walkingtogether.core.security.JwtService
 import com.walkingtogether.core.security.PasswordHasher
 import com.walkingtogether.features.auth.AuthService
 import com.walkingtogether.features.auth.InMemoryAuthRepository
+import com.walkingtogether.features.invites.InMemoryInviteRepository
+import com.walkingtogether.features.invites.InviteRepository
+import com.walkingtogether.features.invites.InviteService
 import com.walkingtogether.features.participants.InMemoryParticipantRepository
 import com.walkingtogether.features.participants.ParticipantRepository
 import com.walkingtogether.features.participants.ParticipantService
@@ -20,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -42,6 +46,7 @@ fun ApplicationTestBuilder.installDomainApp(
     // Defaults to an in-memory store sharing the route repository, so the routes/walks
     // suites keep their single-call setup while participant tests inject their own.
     participantRepository: ParticipantRepository = InMemoryParticipantRepository(routeRepository),
+    inviteRepository: InviteRepository = InMemoryInviteRepository(routeRepository, participantRepository),
 ) {
     application {
         configureHttp(
@@ -55,6 +60,7 @@ fun ApplicationTestBuilder.installDomainApp(
             routeService = RouteService(routeRepository, Dispatchers.Unconfined),
             walkService = WalkService(walkRepository, Dispatchers.Unconfined),
             participantService = ParticipantService(participantRepository, Dispatchers.Unconfined),
+            inviteService = InviteService(routeRepository, inviteRepository, Dispatchers.Unconfined),
         )
     }
 }
@@ -68,6 +74,8 @@ fun jsonOf(raw: String): JsonObject = Json.parseToJsonElement(raw).jsonObject
 fun JsonObject.text(field: String): String = getValue(field).jsonPrimitive.content
 
 fun JsonObject.number(field: String): Long = getValue(field).jsonPrimitive.long
+
+fun JsonObject.bool(field: String): Boolean = getValue(field).jsonPrimitive.boolean
 
 fun JsonObject.decimal(field: String): Double = getValue(field).jsonPrimitive.double
 
