@@ -1,6 +1,7 @@
 package com.walkingtogether.features.chat
 
 import com.walkingtogether.features.participants.ParticipantRepository
+import com.walkingtogether.features.routes.RouteFilter
 import com.walkingtogether.features.routes.RouteRepository
 import java.time.OffsetDateTime
 import java.util.UUID
@@ -31,6 +32,8 @@ class InMemoryChatRepository(
 
     private val usernames = usernames.toMutableMap()
     private val messages = mutableListOf<StoredMessage>()
+    /** (routeId, userId) -> highest message id the user has read. */
+    private val reads = mutableMapOf<Pair<Long, Long>, Long>()
     private var nextMessageId = 1L
 
     override suspend fun access(routeId: Long, userId: Long): ChatRouteAccess {
@@ -110,6 +113,41 @@ class InMemoryChatRepository(
         val current = messages[index]
         messages[index] = current.copy(deletedAt = now, version = current.version + 1)
         return true
+    }
+
+    override suspend fun unreadCounts(userId: Long): List<UnreadCountRecord> {
+        // Mirrors the SQL: active routes where the user is owner or participant,
+        // possibly all of them at once, so the test helper ignores the feed limit.
+        val accessible = routeRepository.list(RouteFilter(limit = Int.MAX_VALUE, offset = 0))
+            .filter { route ->
+                route.creatorId == userId ||
+                    participantRepository.listParticipants(route.id).any { it.userId == userId }
+            }
+
+        return accessible
+            .mapNotNull { route ->
+                val lastRead = reads[route.id to userId] ?: 0L
+                val unread = messages.count { message ->
+                    message.routeId == route.id &&
+                        message.deletedAt == null &&
+                        message.senderId != userId &&
+                        message.id > lastRead
+                }
+                if (unread > 0) UnreadCountRecord(routeId = route.id, unreadCount = unread.toLong()) else null
+            }
+            .sortedBy { it.routeId }
+    }
+
+    override suspend fun markRead(
+        userId: Long,
+        routeId: Long,
+        lastMessageId: Long,
+        now: OffsetDateTime,
+    ): Long {
+        val key = routeId to userId
+        val persisted = maxOf(reads[key] ?: 0L, lastMessageId)
+        reads[key] = persisted
+        return persisted
     }
 
     /** Test helper: rows stored for a route, including soft-deleted ones. */

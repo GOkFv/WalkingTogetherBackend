@@ -18,6 +18,15 @@ data class SendChatMessageRequest(
     val message: String? = null,
 )
 
+/**
+ * `POST /api/v1/routes/{id}/read`. [lastMessageId] is the highest message id the
+ * client has seen in that route; it is required and must be `>= 0`.
+ */
+@Serializable
+data class MarkRouteReadRequest(
+    val lastMessageId: Long? = null,
+)
+
 // ---------------------------------------------------------------------------
 // Responses
 // ---------------------------------------------------------------------------
@@ -38,6 +47,27 @@ data class ChatMessageDto(
 data class ChatMessageListResponse(
     val items: List<ChatMessageDto>,
     val hasMore: Boolean,
+)
+
+/** One route's unread counter for the current user. */
+@Serializable
+data class ChatUnreadItemDto(
+    val routeId: Long,
+    val unreadCount: Long,
+)
+
+/** `GET /api/v1/chat/unread`: only routes with `unreadCount > 0`, plus the sum. */
+@Serializable
+data class ChatUnreadResponse(
+    val items: List<ChatUnreadItemDto>,
+    val total: Long,
+)
+
+/** `POST /api/v1/routes/{id}/read`: the cursor actually persisted (never lowered). */
+@Serializable
+data class ChatReadStateDto(
+    val routeId: Long,
+    val lastReadId: Long,
 )
 
 // ---------------------------------------------------------------------------

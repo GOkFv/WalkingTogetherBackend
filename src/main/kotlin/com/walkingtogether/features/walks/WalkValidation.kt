@@ -6,6 +6,7 @@ import com.walkingtogether.core.validation.InputValidation
 import com.walkingtogether.features.walks.models.CreateWalkRequest
 import com.walkingtogether.features.walks.models.FinishWalkRequest
 import com.walkingtogether.features.walks.models.TrackPointInput
+import com.walkingtogether.features.walks.models.UpdateWalkRequest
 import java.time.OffsetDateTime
 import java.util.UUID
 
@@ -64,6 +65,14 @@ object WalkValidation {
         distanceKm = request.distanceKm?.let { InputValidation.nonNegative(it, "distanceKm") },
         avgSpeedKmh = request.avgSpeedKmh?.let { InputValidation.nonNegative(it, "avgSpeedKmh") },
     )
+
+    /**
+     * `null`/omitted `title` means "leave unchanged" and returns `null` here as well.
+     * A blank string clears the title (normalized to `null`); a non-blank value is
+     * trimmed and must be at most 120 characters.
+     */
+    fun validateUpdate(request: UpdateWalkRequest): String? =
+        request.title?.let { InputValidation.optionalTitle(it) }
 
     fun validateBatch(points: List<TrackPointInput>, now: OffsetDateTime): List<NewTrackPoint> {
         if (points.size > MAX_BATCH) {

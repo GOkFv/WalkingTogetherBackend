@@ -3,8 +3,12 @@ package com.walkingtogether.features.chat
 import com.walkingtogether.core.http.ConflictException
 import com.walkingtogether.core.http.ForbiddenException
 import com.walkingtogether.core.http.NotFoundException
+import com.walkingtogether.features.chat.models.ChatReadStateDto
 import com.walkingtogether.features.chat.models.ChatMessageDto
 import com.walkingtogether.features.chat.models.ChatMessageListResponse
+import com.walkingtogether.features.chat.models.ChatUnreadItemDto
+import com.walkingtogether.features.chat.models.ChatUnreadResponse
+import com.walkingtogether.features.chat.models.MarkRouteReadRequest
 import com.walkingtogether.features.chat.models.SendChatMessageRequest
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -92,6 +96,38 @@ class ChatService(
         if (!repository.softDelete(routeId, messageId, clock())) {
             throw NotFoundException("Message not found")
         }
+    }
+
+    /**
+     * Unread counters for every active route where the user is owner or participant.
+     * Only routes with at least one unread message are returned (a route whose
+     * counter dropped to zero simply disappears); [ChatUnreadResponse.total] is the
+     * sum of all `unreadCount`s. If the client tracks a route locally and has no
+     * entry here, its unread count is zero.
+     */
+    suspend fun unread(userId: Long): ChatUnreadResponse = withContext(ioDispatcher) {
+        val counts = repository.unreadCounts(userId)
+        ChatUnreadResponse(
+            items = counts.map { ChatUnreadItemDto(routeId = it.routeId, unreadCount = it.unreadCount) },
+            total = counts.sumOf { it.unreadCount },
+        )
+    }
+
+    /**
+     * Marks the route chat as read up to [MarkRouteReadRequest.lastMessageId].
+     * Idempotent and monotonic: repeating the same id (or sending a lower one)
+     * never decreases the stored cursor. Only the owner/participants may call it;
+     * a missing or soft-deleted route is `404`, an outsider is `403`.
+     */
+    suspend fun markRead(
+        userId: Long,
+        routeId: Long,
+        request: MarkRouteReadRequest,
+    ): ChatReadStateDto = withContext(ioDispatcher) {
+        val lastMessageId = ChatValidation.validateReadMarker(request)
+        requireAccess(routeId, userId)
+        val persisted = repository.markRead(userId, routeId, lastMessageId, clock())
+        ChatReadStateDto(routeId = routeId, lastReadId = persisted)
     }
 
     /**

@@ -2,6 +2,7 @@ package com.walkingtogether.features.chat
 
 import com.walkingtogether.core.http.ValidationException
 import com.walkingtogether.core.validation.InputValidation
+import com.walkingtogether.features.chat.models.MarkRouteReadRequest
 import com.walkingtogether.features.chat.models.SendChatMessageRequest
 import java.util.UUID
 
@@ -29,5 +30,13 @@ object ChatValidation {
             clientId = InputValidation.clientId(request.clientId),
             message = value,
         )
+    }
+
+    /** `lastMessageId` is required and may be `0` (cursor at the very beginning). */
+    fun validateReadMarker(request: MarkRouteReadRequest): Long {
+        val value = request.lastMessageId
+            ?: throw ValidationException("lastMessageId is required")
+        if (value < 0) throw ValidationException("lastMessageId must be greater than or equal to 0")
+        return value
     }
 }

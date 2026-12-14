@@ -1,7 +1,7 @@
 # 🚶 Walking Together Backend
 
 > **AI/DSH:** контекст и правила — [`AGENTS.md`](AGENTS.md), общий контекст — [`../AGENTS.md`](../AGENTS.md).
-> Актуальное состояние: Flyway V1/V2/V3, env-конфиг, `/health`, `/api/v1/routes` (+ участники, инвайты, чат polling + WebSocket по маршруту и по всем маршрутам пользователя), `/api/v1/walks`, RuStore Push для сообщений чата (FCM не используется), 203 теста.
+> Актуальное состояние: Flyway V1/V2/V3/V4, env-конфиг, `/health`, `/api/v1/routes` (+ участники, инвайты, чат polling + WebSocket по маршруту и по всем маршрутам пользователя, read-статусы чата), `/api/v1/walks` (+ правка title, soft delete, чтение трека), RuStore Push для сообщений чата (FCM не используется), 215 тестов.
 
 Backend-сервер для мобильного приложения **Walking Together** — платформы для совместных прогулок, создания маршрутов и поиска спутников.
 
@@ -84,6 +84,7 @@ Flyway.configure()
 | `V1__init_users.sql` | `users` (BIGSERIAL PK, `password_hash`, `email_verified`, `created_at`, `updated_at`) |
 | `V2__domain.sql` | доводит существующую `users` (rename `password`→`password_hash`, `id`→BIGINT, недостающие колонки) и создаёт `routes`, `route_points`, `walks`, `walk_participants`, `walk_track_points`, `chat_messages`, `notifications`, `invites` + индексы/триггеры |
 | `V3__push_tokens.sql` | `push_tokens`: `user_id → users(id) ON DELETE CASCADE`, `token TEXT UNIQUE`, `platform` (по умолчанию `RUSTORE`), `created_at`/`updated_at`, индекс по `user_id` |
+| `V4__chat_reads.sql` | `chat_reads`: `user_id`/`route_id` → `users`/`routes` (`ON DELETE CASCADE`), `last_read_id BIGINT NOT NULL DEFAULT 0`, `updated_at`, `PRIMARY KEY (user_id, route_id)`, индекс по `route_id` |
 
 Особенности:
 
@@ -95,7 +96,7 @@ Flyway.configure()
 
 ```sql
 DROP TABLE IF EXISTS
-  push_tokens, walk_track_points, walk_participants, chat_messages, notifications,
+  push_tokens, chat_reads, walk_track_points, walk_participants, chat_messages, notifications,
   invites, route_points, walks, routes, users, flyway_schema_history
 CASCADE;
 DROP FUNCTION IF EXISTS set_updated_at() CASCADE;
@@ -159,14 +160,14 @@ com.walkingtogether
 │   └── table/Users.kt          # LongIdTable
 ├── features/routes             # /api/v1/routes + points (Exposed + сервис + DTO)
 ├── features/participants       # /api/v1/routes/{id}/join + /participants (участники)
-├── features/chat               # /api/v1/routes/{id}/messages + WS /routes/{id}/chat/ws и /chat/ws
+├── features/chat               # /api/v1/routes/{id}/messages, read-статусы (/chat/unread, /routes/{id}/read) + WS /routes/{id}/chat/ws и /chat/ws
 ├── features/push               # /api/v1/push/tokens, RuStorePushSender, ChatPushNotifier
 ├── features/invites            # /api/v1/routes/{id}/invites + /invites/{code}[/accept]
-├── features/walks              # /api/v1/walks + track-points:batch
+├── features/walks              # /api/v1/walks: история, PATCH/DELETE, track-points:batch и GET track-points
 ├── plugins                     # Security, Serialization, StatusPages, HttpPlugins, Routing
 └── resources
     ├── application.conf
-    └── db/migration/V1__init_users.sql, V2__domain.sql, V3__push_tokens.sql
+    └── db/migration/V1__init_users.sql, V2__domain.sql, V3__push_tokens.sql, V4__chat_reads.sql
 ```
 
 ---
@@ -242,6 +243,8 @@ Header: `Authorization: Bearer JWT_TOKEN`
 | DELETE | `/api/v1/routes/{id}/messages/{messageId}` | soft delete (sender или владелец маршрута) |
 | GET | `/api/v1/routes/{id}/chat/ws` | WebSocket-лента чата (JWT в header или `?token=`) |
 | GET | `/api/v1/chat/ws` | WebSocket-лента чата по всем маршрутам пользователя (JWT в header или `?token=`) |
+| GET | `/api/v1/chat/unread` | непрочитанные сообщения по всем маршрутам пользователя |
+| POST | `/api/v1/routes/{id}/read` | отметить чат маршрута прочитанным до `lastMessageId` |
 | POST | `/api/v1/push/tokens` | зарегистрировать/переназначить push-токен (`{token, platform?}`) |
 | DELETE | `/api/v1/push/tokens` | удалить свой push-токен (`{token}`) |
 | GET | `/api/v1/push/tokens` | свои push-токены (`{count, items}`) |
@@ -250,10 +253,27 @@ Header: `Authorization: Bearer JWT_TOKEN`
 | POST | `/api/v1/invites/{code}/accept` | принять инвайт (идемпотентно) |
 | POST | `/api/v1/walks` | начать прогулку |
 | GET | `/api/v1/walks` | история своих прогулок |
+| PATCH | `/api/v1/walks/{id}` | изменить `title` прогулки (владелец) |
+| DELETE | `/api/v1/walks/{id}` | soft delete прогулки (владелец) |
 | PATCH | `/api/v1/walks/{id}/finish` | завершить прогулку |
 | POST | `/api/v1/walks/{id}/track-points:batch` | батч GPS-точек (≤500, дедуп) |
+| GET | `/api/v1/walks/{id}/track-points` | точки трека прогулки для истории (владелец) |
 
 Чужой ресурс → `403`, отсутствующий → `404`, невалидные поля → `400` JSON.
+
+Прогулки (все операции только для владельца; soft-deleted прогулка → `404`):
+
+```json
+// PATCH /api/v1/walks/1  {"title":"  Вечерняя  "} -> 200 WalkDto
+// title отсутствует/null -> не менять; "   " -> очистить (title = null); trim; >120 -> 400
+// DELETE /api/v1/walks/1 -> 204 (deleted_at, version + 1); повторно/неизвестно -> 404
+// GET /api/v1/walks/1/track-points -> 200
+{"items":[{"seq":0,"latitude":55.75,"longitude":37.61,"recordedAt":"2026-05-01T09:00:00Z","accuracy":5.0}]}
+```
+
+* `GET /api/v1/walks` возвращает только не удалённые прогулки (`deleted_at IS NULL`); `total` тоже их считает. После DELETE прогулка недоступна для PATCH/DELETE/finish/track-points (`404`), её точки трека больше не отдаются.
+* PATCH с отсутствующим/null `title` или с неизменившимся значением — no-op (200, версия не растёт); фактическое изменение повышает `version` и обновляет `updatedAt`.
+* `track-points`: сортировка `seq ASC`, затем `recordedAt ASC`, затем `id ASC`; пагинации/лимита нет (точек у прогулки ограниченное количество — батчи по 500); `recordedAt` — ISO-8601, присутствует всегда; `accuracy` отсутствует в JSON, если `NULL`; у прогулки без точек `items` — пустой массив. Чужой запрос → `403`, нет/удалена прогулка → `404`.
 
 Участники маршрута (join публичный для любого авторизованного, владелец не нужен):
 
@@ -288,6 +308,20 @@ Header: `Authorization: Bearer JWT_TOKEN`
 * Доступ: владелец маршрута или участник, иначе `403`; нет/удалён маршрут → `404`.
 * Удаление — soft delete (`deleted_at`), доступно отправителю (даже если он вышел из маршрута) или владельцу маршрута, иначе `403`; неизвестный/чужой/повторно удалённый id → `404`.
 * `senderName` берётся из `users`; если автор удалён (`sender_id = NULL`), поля `senderId`/`senderName` не отдаются.
+
+Read-статусы чата (JWT, курсор `chat_reads` из Flyway V4):
+
+```json
+// GET /api/v1/chat/unread -> 200
+{"items":[{"routeId":1,"unreadCount":2}],"total":2}
+
+// POST /api/v1/routes/1/read  {"lastMessageId":42} -> 200
+{"routeId":1,"lastReadId":42}
+```
+
+* `GET /api/v1/chat/unread` — по всем активным маршрутам, где пользователь владелец или участник (`walk_participants`). Непрочитанные = не удалённые сообщения с `id > last_read_id` (0, если отметки ещё нет), у которых `sender_id != userId`; свои и soft-deleted сообщения не считаются, сообщения удалённых авторов (`sender_id IS NULL`) считаются непрочитанными. Возвращаются только маршруты с `unreadCount > 0` (отсортированы по `routeId`), `total` — сумма счётчиков. Если маршрута нет в `items`, его счётчик равен 0; после `POST /read` до последнего id запись просто исчезает из списка. Удалённые маршруты и маршруты, из которых пользователь вышел, не учитываются.
+* `POST /api/v1/routes/{id}/read` — `lastMessageId` обязателен, `>= 0`; upsert `chat_reads` по `(user_id, route_id)`. Курсор монотонный: равное или меньшее значение не уменьшает `last_read_id` (и не обновляет `updated_at`), поэтому вызов идемпотентен. Ответ `200` `{routeId, lastReadId}` содержит фактически сохранённый курсор. `400 validation_error` — нет/невалидный `lastMessageId` (валидация тела выполняется до проверки маршрута); `403` — не владелец/участник; `404` — нет/удалён маршрут. Доступ — владелец или участник, как у чтения чата.
+* Хранение: `chat_reads(user_id, route_id, last_read_id BIGINT NOT NULL DEFAULT 0, updated_at TIMESTAMPTZ)`, `PRIMARY KEY (user_id, route_id)`, FK на `users`/`routes` с `ON DELETE CASCADE`.
 
 WebSocket-лента чата (`ChatHub`, in-process) — две точки входа с одинаковым форматом событий:
 
@@ -399,7 +433,7 @@ Ktor CIO не доверял сертификату `vkpns.rustore.ru`.
 ./gradlew test
 ```
 
-Тесты не требуют БД (203 теста): `PasswordHasher`, `JwtService` (генерация/валидация/истёкший токен/чужой секрет), `AppConfig` (fail-fast, push выключен по умолчанию), `AuthValidation`, `AuthService` на in-memory репозитории и Ktor-тесты API (`/health`, `/auth/*`, `/api/v1/routes`, `/api/v1/walks`, участники маршрута, инвайты, чат маршрута, push-токены) через `testApplication`. WebSocket покрыт юнит-тестами `ChatHub` (fan-out по маршруту и по user-сессиям, отсутствие дублей, stranger, актуальная аудитория без кэша, удаление мёртвых сессий, JSON-формат), `ChatWebSocketAuth` (header/query/token-ошибки), `ChatService.ensureAccess` и интеграционными тестами с `ktor-client-websockets` (broadcast по маршруту и по всем маршрутам пользователя, отсутствие дубля при replay, deleted, отказы). Push покрыт тестами токенов (upsert/переназначение/удаление/валидация/401), `RuStorePushSender` (точный payload/URL/Bearer, disabled no-op, `404`/`NOT_FOUND`, `401/403/429/5xx`, сетевые исключения, санитайз длины), `ChatPushNotifier` (аудитория без отправителя, префикс маршрута, удаление невалидного токена, изоляция ошибок) и интеграцией «сообщение чата → push» (replay/delete не шлют). In-memory репозитории повторяют семантику БД: unique-ключи, soft delete и пересчёт `currentParticipants` при join/leave.
+Тесты не требуют БД (215 тестов): `PasswordHasher`, `JwtService` (генерация/валидация/истёкший токен/чужой секрет), `AppConfig` (fail-fast, push выключен по умолчанию), `AuthValidation`, `AuthService` на in-memory репозитории и Ktor-тесты API (`/health`, `/auth/*`, `/api/v1/routes`, `/api/v1/walks`, участники маршрута, инвайты, чат маршрута, push-токены) через `testApplication`. WebSocket покрыт юнит-тестами `ChatHub` (fan-out по маршруту и по user-сессиям, отсутствие дублей, stranger, актуальная аудитория без кэша, удаление мёртвых сессий, JSON-формат), `ChatWebSocketAuth` (header/query/token-ошибки), `ChatService.ensureAccess` и интеграционными тестами с `ktor-client-websockets` (broadcast по маршруту и по всем маршрутам пользователя, отсутствие дубля при replay, deleted, отказы). Push покрыт тестами токенов (upsert/переназначение/удаление/валидация/401), `RuStorePushSender` (точный payload/URL/Bearer, disabled no-op, `404`/`NOT_FOUND`, `401/403/429/5xx`, сетевые исключения, санитайз длины), `ChatPushNotifier` (аудитория без отправителя, префикс маршрута, удаление невалидного токена, изоляция ошибок) и интеграцией «сообщение чата → push» (replay/delete не шлют). Новые сценарии: PATCH/DELETE прогулки (trim/no-op/очистка title, валидация 121 символа, 403/404, soft delete и исчезновение из истории), `GET /walks/{id}/track-points` (порядок по `seq`, `recordedAt`/`accuracy`, пустой трек, owner-only), а также unread/read чата (свои/удалённые/чужие сообщения, сумма по маршрутам, выход из маршрута и удаление маршрута, идемпотентность и монотонность курсора, 400/403/404/401). In-memory репозитории повторяют семантику БД: unique-ключи, soft delete и пересчёт `currentParticipants` при join/leave.
 
 Полная сборка: `./gradlew build`.
 
@@ -430,8 +464,10 @@ Ktor CIO не доверял сертификату `vkpns.rustore.ru`.
 * [x] Участники маршрута: join/leave/participants (идемпотентно, лимит мест `409 route_full`)
 * [x] Инвайты: короткие коды, превью, идемпотентный accept (`409 invite_expired`/`invite_exhausted`/`route_full`)
 * [x] Чат маршрута: polling-лента, отправка с идемпотентным `clientId`, soft delete
+* [x] Read-статусы чата: `GET /api/v1/chat/unread`, `POST /api/v1/routes/{id}/read`, Flyway V4 `chat_reads`
 * [x] WebSocket-лента чата: JWT в header/`?token=`, broadcast новых сообщений и удалений (по маршруту и по всем маршрутам пользователя)
 * [x] RuStore Push для новых сообщений чата (токены устройств, FCM не используется)
+* [x] История прогулок для pull-клиента: PATCH title, soft delete, `GET /walks/{id}/track-points`
 * [ ] Уведомления
 * [ ] Rate limiting на `/auth/*`
 

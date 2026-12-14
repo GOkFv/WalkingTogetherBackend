@@ -6,8 +6,11 @@ import com.walkingtogether.features.walks.models.CreateWalkRequest
 import com.walkingtogether.features.walks.models.FinishWalkRequest
 import com.walkingtogether.features.walks.models.TrackPointsBatchRequest
 import com.walkingtogether.features.walks.models.TrackPointsBatchResponse
+import com.walkingtogether.features.walks.models.UpdateWalkRequest
 import com.walkingtogether.features.walks.models.WalkDto
 import com.walkingtogether.features.walks.models.WalkListResponse
+import com.walkingtogether.features.walks.models.WalkTrackPointDto
+import com.walkingtogether.features.walks.models.WalkTrackPointsResponse
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -69,6 +72,50 @@ class WalkService(
         TrackPointsBatchResponse(inserted = inserted, duplicates = points.size - inserted)
     }
 
+    /**
+     * Updates the mutable walk title (owner only, soft-deleted walks are 404).
+     * Omitted/`null` title is a no-op; a blank string clears it. When the normalized
+     * value differs, `version` is bumped and `updatedAt` set; otherwise the current
+     * walk is returned unchanged.
+     */
+    suspend fun updateTitle(userId: Long, id: Long, request: UpdateWalkRequest): WalkDto =
+        withContext(ioDispatcher) {
+            val current = repository.findActiveById(id) ?: throw notFound()
+            requireOwner(current, userId)
+            if (request.title == null) return@withContext current.toDto()
+
+            val normalized = WalkValidation.validateUpdate(request)
+            if (normalized == current.title) return@withContext current.toDto()
+
+            val merged = current.copy(
+                title = normalized,
+                version = current.version + 1,
+                updatedAt = clock(),
+            )
+            repository.update(merged)?.toDto() ?: throw notFound()
+        }
+
+    /**
+     * Soft delete by the owner. Deleting an already deleted or unknown walk is a
+     * `404` (the DELETE endpoint is deliberately not idempotent with `204`), and
+     * the walk disappears from history and track-point reads.
+     */
+    suspend fun delete(userId: Long, id: Long) {
+        withContext(ioDispatcher) {
+            val current = repository.findActiveById(id) ?: throw notFound()
+            requireOwner(current, userId)
+            if (!repository.softDelete(id, clock())) throw notFound()
+        }
+    }
+
+    /** Stored GPS track of an active walk; owner only. Ordered by `seq`/time. */
+    suspend fun trackPoints(userId: Long, id: Long): WalkTrackPointsResponse =
+        withContext(ioDispatcher) {
+            val current = repository.findActiveById(id) ?: throw notFound()
+            requireOwner(current, userId)
+            WalkTrackPointsResponse(items = repository.listTrackPoints(id).map { it.toDto() })
+        }
+
     suspend fun history(userId: Long, limit: Int, offset: Int): WalkListResponse {
         val page = WalkValidation.validatePage(limit, offset)
         val (items, total) = withContext(ioDispatcher) {
@@ -110,4 +157,12 @@ internal fun WalkRecord.toDto(): WalkDto = WalkDto(
     createdAt = createdAt.toString(),
     updatedAt = updatedAt.toString(),
     version = version,
+)
+
+internal fun WalkTrackPointRecord.toDto(): WalkTrackPointDto = WalkTrackPointDto(
+    seq = seq,
+    latitude = latitude,
+    longitude = longitude,
+    recordedAt = recordedAt.toString(),
+    accuracy = accuracy,
 )

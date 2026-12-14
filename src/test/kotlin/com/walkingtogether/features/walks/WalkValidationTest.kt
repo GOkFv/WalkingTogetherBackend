@@ -4,6 +4,7 @@ import com.walkingtogether.core.http.ValidationException
 import com.walkingtogether.features.walks.models.CreateWalkRequest
 import com.walkingtogether.features.walks.models.FinishWalkRequest
 import com.walkingtogether.features.walks.models.TrackPointInput
+import com.walkingtogether.features.walks.models.UpdateWalkRequest
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -115,5 +116,17 @@ class WalkValidationTest {
         assertFailsWith<ValidationException> { WalkValidation.validatePage(limit = 0, offset = 0) }
         assertFailsWith<ValidationException> { WalkValidation.validatePage(limit = 101, offset = 0) }
         assertFailsWith<ValidationException> { WalkValidation.validatePage(limit = 10, offset = -1) }
+    }
+
+    @Test
+    fun `update title trims, clears blank and caps length`() {
+        assertNull(WalkValidation.validateUpdate(UpdateWalkRequest()))
+        assertNull(WalkValidation.validateUpdate(UpdateWalkRequest(title = null)))
+        assertNull(WalkValidation.validateUpdate(UpdateWalkRequest(title = "   ")))
+        assertEquals("Вечерняя", WalkValidation.validateUpdate(UpdateWalkRequest(title = "  Вечерняя  ")))
+        assertEquals("x".repeat(120), WalkValidation.validateUpdate(UpdateWalkRequest(title = "x".repeat(120))))
+        assertFailsWith<ValidationException> {
+            WalkValidation.validateUpdate(UpdateWalkRequest(title = "x".repeat(121)))
+        }
     }
 }

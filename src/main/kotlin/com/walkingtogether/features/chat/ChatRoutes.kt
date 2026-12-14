@@ -6,6 +6,7 @@ import com.walkingtogether.core.http.receiveJson
 import com.walkingtogether.core.http.requirePathId
 import com.walkingtogether.core.http.requireUserId
 import com.walkingtogether.features.chat.models.ChatSocketEvent
+import com.walkingtogether.features.chat.models.MarkRouteReadRequest
 import com.walkingtogether.features.chat.models.SendChatMessageRequest
 import com.walkingtogether.features.push.ChatPushNotifier
 import io.ktor.http.HttpStatusCode
@@ -27,6 +28,20 @@ fun Route.chatRoutes(
     chatHub: ChatHub,
     chatPushNotifier: ChatPushNotifier,
 ) {
+    // Unread counters across all routes of the current user (JWT only).
+    get("/chat/unread") {
+        val userId = call.requireUserId()
+        call.respond(chatService.unread(userId))
+    }
+
+    // Idempotent read marker for one route; the stored cursor never decreases.
+    post("/routes/{id}/read") {
+        val userId = call.requireUserId()
+        val routeId = call.requirePathId()
+        val request = call.receiveJson<MarkRouteReadRequest>()
+        call.respond(HttpStatusCode.OK, chatService.markRead(userId, routeId, request))
+    }
+
     route("/routes/{id}/messages") {
 
         // `afterId` is the polling cursor (exclusive); ids are ascending, so clients

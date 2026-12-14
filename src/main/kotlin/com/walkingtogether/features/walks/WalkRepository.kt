@@ -15,6 +15,7 @@ import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.insertAndGetId
 import org.jetbrains.exposed.sql.insertIgnore
+import org.jetbrains.exposed.sql.select
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.update
@@ -42,9 +43,20 @@ data class WalkRecord(
     val version: Int,
 )
 
+/** Stored GPS point of a walk (API shape lives in `models/`). */
+data class WalkTrackPointRecord(
+    val seq: Int,
+    val latitude: Double,
+    val longitude: Double,
+    val recordedAt: OffsetDateTime,
+    val accuracy: Double?,
+)
+
 /**
  * Persistence boundary for walks. Implementations may perform blocking JDBC calls:
  * callers (see [WalkService]) run them on an IO dispatcher.
+ *
+ * Only non-deleted walks are visible: every lookup filters `deleted_at IS NULL`.
  */
 interface WalkRepository {
 
@@ -64,6 +76,15 @@ interface WalkRepository {
     suspend fun listByUser(userId: Long, limit: Int, offset: Int): List<WalkRecord>
 
     suspend fun countByUser(userId: Long): Long
+
+    /**
+     * Soft delete (`deleted_at = now`, `version + 1`); `true` when an active walk
+     * was updated. An already deleted walk returns `false` (the API maps it to 404).
+     */
+    suspend fun softDelete(id: Long, now: OffsetDateTime): Boolean
+
+    /** Track points of [walkId] ordered by `seq ASC, recorded_at ASC, id ASC`. */
+    suspend fun listTrackPoints(walkId: Long): List<WalkTrackPointRecord>
 }
 
 class ExposedWalkRepository : WalkRepository {
@@ -96,7 +117,9 @@ class ExposedWalkRepository : WalkRepository {
     override suspend fun findActiveById(id: Long): WalkRecord? = transaction { load(id) }
 
     override suspend fun update(walk: WalkRecord): WalkRecord? = transaction {
-        val updated = WalksTable.update({ WalksTable.id eq EntityID(walk.id, WalksTable) }) {
+        val updated = WalksTable.update({
+            (WalksTable.id eq EntityID(walk.id, WalksTable)) and WalksTable.deletedAt.isNull()
+        }) {
             it[WalksTable.title] = walk.title
             it[WalksTable.status] = walk.status
             it[WalksTable.finishedAt] = walk.finishedAt
@@ -139,6 +162,43 @@ class ExposedWalkRepository : WalkRepository {
         WalksTable.selectAll()
             .where { (WalksTable.userId eq EntityID(userId, Users)) and WalksTable.deletedAt.isNull() }
             .count()
+    }
+
+    override suspend fun softDelete(id: Long, now: OffsetDateTime): Boolean = transaction {
+        val current = WalksTable
+            .select(WalksTable.version)
+            .where {
+                (WalksTable.id eq EntityID(id, WalksTable)) and WalksTable.deletedAt.isNull()
+            }
+            .limit(1)
+            .singleOrNull() ?: return@transaction false
+
+        WalksTable.update({
+            (WalksTable.id eq EntityID(id, WalksTable)) and WalksTable.deletedAt.isNull()
+        }) {
+            it[deletedAt] = now
+            it[updatedAt] = now
+            it[version] = current[WalksTable.version] + 1
+        } > 0
+    }
+
+    override suspend fun listTrackPoints(walkId: Long): List<WalkTrackPointRecord> = transaction {
+        WalkTrackPointsTable.selectAll()
+            .where { WalkTrackPointsTable.walkId eq EntityID(walkId, WalksTable) }
+            .orderBy(
+                WalkTrackPointsTable.seq to SortOrder.ASC,
+                WalkTrackPointsTable.recordedAt to SortOrder.ASC,
+                WalkTrackPointsTable.id to SortOrder.ASC,
+            )
+            .map { row ->
+                WalkTrackPointRecord(
+                    seq = row[WalkTrackPointsTable.seq],
+                    latitude = row[WalkTrackPointsTable.latitude],
+                    longitude = row[WalkTrackPointsTable.longitude],
+                    recordedAt = row[WalkTrackPointsTable.recordedAt],
+                    accuracy = row[WalkTrackPointsTable.accuracy],
+                )
+            }
     }
 
     // -----------------------------------------------------------------------

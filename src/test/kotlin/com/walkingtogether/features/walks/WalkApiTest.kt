@@ -11,6 +11,7 @@ import com.walkingtogether.features.obj
 import com.walkingtogether.features.text
 import com.walkingtogether.features.routes.InMemoryRouteRepository
 import io.ktor.client.HttpClient
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.request.patch
@@ -273,5 +274,195 @@ class WalkApiTest {
         val json = jsonOf(bobHistory.bodyAsText())
         assertEquals(0L, json.number("total"))
         assertEquals(0, json.array("items").size)
+    }
+
+    // -----------------------------------------------------------------------
+    // PATCH /walks/{id} — title
+    // -----------------------------------------------------------------------
+
+    @Test
+    fun `patch walk title trims no-ops on null and clears on blank`() = testApplication {
+        installApp()
+        val id = client.startWalk()
+
+        val patched = client.patch("/api/v1/walks/$id") {
+            bearer(aliceToken)
+            contentType(ContentType.Application.Json)
+            setBody("""{"title":"  Новая прогулка  "}""")
+        }
+        assertEquals(HttpStatusCode.OK, patched.status, patched.bodyAsText())
+        val patchedJson = jsonOf(patched.bodyAsText())
+        assertEquals("Новая прогулка", patchedJson.text("title"))
+        assertEquals(2L, patchedJson.number("version"))
+
+        // Omitted field and explicit null both mean "leave the title unchanged".
+        listOf("{}", """{"title":null}""").forEach { body ->
+            val noOp = client.patch("/api/v1/walks/$id") {
+                bearer(aliceToken)
+                contentType(ContentType.Application.Json)
+                setBody(body)
+            }
+            assertEquals(HttpStatusCode.OK, noOp.status, noOp.bodyAsText())
+            val noOpJson = jsonOf(noOp.bodyAsText())
+            assertEquals("Новая прогулка", noOpJson.text("title"), "body: $body")
+            assertEquals(2L, noOpJson.number("version"), "no-op must not bump version")
+        }
+
+        // A blank/whitespace title clears the optional title.
+        val cleared = client.patch("/api/v1/walks/$id") {
+            bearer(aliceToken)
+            contentType(ContentType.Application.Json)
+            setBody("""{"title":"   "}""")
+        }
+        assertEquals(HttpStatusCode.OK, cleared.status, cleared.bodyAsText())
+        val clearedJson = jsonOf(cleared.bodyAsText())
+        assertTrue(!clearedJson.containsKey("title"))
+        assertEquals(3L, clearedJson.number("version"))
+        assertEquals(1L, walkRepository.countByUser(1L))
+    }
+
+    @Test
+    fun `patch walk title enforces ownership validation and soft delete`() = testApplication {
+        installApp()
+        val id = client.startWalk()
+
+        val tooLong = client.patch("/api/v1/walks/$id") {
+            bearer(aliceToken)
+            contentType(ContentType.Application.Json)
+            setBody("""{"title":"${"x".repeat(121)}"}""")
+        }
+        assertEquals(HttpStatusCode.BadRequest, tooLong.status, tooLong.bodyAsText())
+        assertEquals("validation_error", jsonOf(tooLong.bodyAsText()).text("error"))
+
+        val foreign = client.patch("/api/v1/walks/$id") {
+            bearer(bobToken)
+            contentType(ContentType.Application.Json)
+            setBody("""{"title":"hijack"}""")
+        }
+        assertEquals(HttpStatusCode.Forbidden, foreign.status, foreign.bodyAsText())
+        assertEquals("Вечерняя прогулка", walkRepository.storedWalk(id)?.title)
+
+        val unknown = client.patch("/api/v1/walks/999") {
+            bearer(aliceToken)
+            contentType(ContentType.Application.Json)
+            setBody("""{"title":"x"}""")
+        }
+        assertEquals(HttpStatusCode.NotFound, unknown.status, unknown.bodyAsText())
+
+        assertEquals(
+            HttpStatusCode.NoContent,
+            client.delete("/api/v1/walks/$id") { bearer(aliceToken) }.status,
+        )
+        val afterDelete = client.patch("/api/v1/walks/$id") {
+            bearer(aliceToken)
+            contentType(ContentType.Application.Json)
+            setBody("""{"title":"after delete"}""")
+        }
+        assertEquals(HttpStatusCode.NotFound, afterDelete.status, afterDelete.bodyAsText())
+    }
+
+    // -----------------------------------------------------------------------
+    // DELETE /walks/{id}
+    // -----------------------------------------------------------------------
+
+    @Test
+    fun `delete walk soft deletes hides it from history and rejects repeats`() = testApplication {
+        installApp()
+        val id = client.startWalk()
+        val keptId = client.startWalk(body = """{"mode":"run","title":"Оставить"}""")
+
+        val deleted = client.delete("/api/v1/walks/$id") { bearer(aliceToken) }
+        assertEquals(HttpStatusCode.NoContent, deleted.status, deleted.bodyAsText())
+        assertTrue(walkRepository.isDeleted(id))
+        assertEquals(2, walkRepository.storedWalk(id)?.version)
+
+        val foreign = client.delete("/api/v1/walks/$keptId") { bearer(bobToken) }
+        assertEquals(HttpStatusCode.Forbidden, foreign.status, foreign.bodyAsText())
+
+        val repeat = client.delete("/api/v1/walks/$id") { bearer(aliceToken) }
+        assertEquals(HttpStatusCode.NotFound, repeat.status, repeat.bodyAsText())
+
+        val unknown = client.delete("/api/v1/walks/999") { bearer(aliceToken) }
+        assertEquals(HttpStatusCode.NotFound, unknown.status, unknown.bodyAsText())
+
+        val history = client.get("/api/v1/walks") { bearer(aliceToken) }
+        assertEquals(HttpStatusCode.OK, history.status)
+        val historyJson = jsonOf(history.bodyAsText())
+        assertEquals(1L, historyJson.number("total"))
+        val items = historyJson.array("items")
+        assertEquals(1, items.size)
+        assertEquals(keptId, items[0].jsonObject.number("id"))
+
+        val deletedPoints = client.get("/api/v1/walks/$id/track-points") { bearer(aliceToken) }
+        assertEquals(HttpStatusCode.NotFound, deletedPoints.status, deletedPoints.bodyAsText())
+
+        val deletedFinish = client.patch("/api/v1/walks/$id/finish") {
+            bearer(aliceToken)
+            contentType(ContentType.Application.Json)
+            setBody("{}")
+        }
+        assertEquals(HttpStatusCode.NotFound, deletedFinish.status, deletedFinish.bodyAsText())
+
+        val deletedBatch = client.post("/api/v1/walks/$id/track-points:batch") {
+            bearer(aliceToken)
+            contentType(ContentType.Application.Json)
+            setBody("""{"points":[]}""")
+        }
+        assertEquals(HttpStatusCode.NotFound, deletedBatch.status, deletedBatch.bodyAsText())
+    }
+
+    // -----------------------------------------------------------------------
+    // GET /walks/{id}/track-points
+    // -----------------------------------------------------------------------
+
+    @Test
+    fun `track points are returned ordered by seq with timestamp and accuracy`() = testApplication {
+        installApp()
+        val id = client.startWalk()
+
+        val upload = client.post("/api/v1/walks/$id/track-points:batch") {
+            bearer(aliceToken)
+            contentType(ContentType.Application.Json)
+            setBody(
+                """
+                {"points":[
+                  {"seq":2,"latitude":55.752,"longitude":37.612,"recordedAt":"2026-05-01T09:00:10Z"},
+                  {"seq":0,"latitude":55.750,"longitude":37.610,"recordedAt":"2026-05-01T09:00:05Z","accuracy":5.0},
+                  {"seq":1,"latitude":55.751,"longitude":37.611}
+                ]}
+                """.trimIndent(),
+            )
+        }
+        assertEquals(HttpStatusCode.OK, upload.status, upload.bodyAsText())
+
+        val response = client.get("/api/v1/walks/$id/track-points") { bearer(aliceToken) }
+        assertEquals(HttpStatusCode.OK, response.status, response.bodyAsText())
+        val items = jsonOf(response.bodyAsText()).array("items")
+        assertEquals(3, items.size)
+        assertEquals(listOf(0L, 1L, 2L), items.map { it.jsonObject.number("seq") })
+        assertEquals(listOf(55.750, 55.751, 55.752), items.map { it.jsonObject.decimal("latitude") })
+        assertEquals("2026-05-01T09:00:05Z", items[0].jsonObject.text("recordedAt"))
+        assertEquals("2026-05-01T09:00:10Z", items[2].jsonObject.text("recordedAt"))
+        assertEquals(5.0, items[0].jsonObject.decimal("accuracy"))
+        assertTrue(items[1].jsonObject.text("recordedAt").isNotEmpty())
+        assertTrue(!items[1].jsonObject.containsKey("accuracy"))
+    }
+
+    @Test
+    fun `track points are owner only and empty for a fresh walk`() = testApplication {
+        installApp()
+        val id = client.startWalk()
+        val otherId = client.startWalk(body = """{"mode":"run"}""")
+
+        val empty = client.get("/api/v1/walks/$otherId/track-points") { bearer(aliceToken) }
+        assertEquals(HttpStatusCode.OK, empty.status, empty.bodyAsText())
+        assertEquals(0, jsonOf(empty.bodyAsText()).array("items").size)
+
+        val foreign = client.get("/api/v1/walks/$id/track-points") { bearer(bobToken) }
+        assertEquals(HttpStatusCode.Forbidden, foreign.status, foreign.bodyAsText())
+        assertEquals("forbidden", jsonOf(foreign.bodyAsText()).text("error"))
+
+        val unknown = client.get("/api/v1/walks/999/track-points") { bearer(aliceToken) }
+        assertEquals(HttpStatusCode.NotFound, unknown.status, unknown.bodyAsText())
     }
 }

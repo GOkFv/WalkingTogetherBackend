@@ -20,6 +20,16 @@ data class FinishWalkRequest(
     val avgSpeedKmh: Double? = null,
 )
 
+/**
+ * `PATCH /walks/{id}`. The only mutable field is the optional title:
+ * omitted or `null` leaves it unchanged, a blank string clears it (`null`),
+ * any other value is trimmed and must be at most 120 characters.
+ */
+@Serializable
+data class UpdateWalkRequest(
+    val title: String? = null,
+)
+
 @Serializable
 data class TrackPointInput(
     val seq: Int,
@@ -68,4 +78,19 @@ data class WalkListResponse(
 data class TrackPointsBatchResponse(
     val inserted: Int,
     val duplicates: Int,
+)
+
+/** One stored GPS point of a walk, ordered by `seq` (then `recordedAt`/id). */
+@Serializable
+data class WalkTrackPointDto(
+    val seq: Int,
+    val latitude: Double,
+    val longitude: Double,
+    val recordedAt: String? = null,
+    val accuracy: Double? = null,
+)
+
+@Serializable
+data class WalkTrackPointsResponse(
+    val items: List<WalkTrackPointDto>,
 )
