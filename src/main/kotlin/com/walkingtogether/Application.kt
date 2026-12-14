@@ -6,6 +6,7 @@ import com.walkingtogether.core.security.JwtService
 import com.walkingtogether.core.security.PasswordHasher
 import com.walkingtogether.features.auth.AuthService
 import com.walkingtogether.features.auth.ExposedAuthRepository
+import com.walkingtogether.features.chat.ChatHub
 import com.walkingtogether.features.chat.ChatService
 import com.walkingtogether.features.chat.ExposedChatRepository
 import com.walkingtogether.features.invites.ExposedInviteRepository
@@ -67,6 +68,7 @@ fun Application.configureHttp(
     participantService: ParticipantService = ParticipantService(ExposedParticipantRepository()),
     inviteService: InviteService = InviteService(ExposedRouteRepository(), ExposedInviteRepository()),
     chatService: ChatService = ChatService(ExposedChatRepository()),
+    chatHub: ChatHub = ChatHub.shared,
 ) {
     configureSerialization()
     configureHttpPlugins()
@@ -80,5 +82,6 @@ fun Application.configureHttp(
         participantService,
         inviteService,
         chatService,
+        chatHub,
     )
 }

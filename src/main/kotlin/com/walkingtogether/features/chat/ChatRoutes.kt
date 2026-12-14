@@ -5,6 +5,7 @@ import com.walkingtogether.core.http.longQuery
 import com.walkingtogether.core.http.receiveJson
 import com.walkingtogether.core.http.requirePathId
 import com.walkingtogether.core.http.requireUserId
+import com.walkingtogether.features.chat.models.ChatSocketEvent
 import com.walkingtogether.features.chat.models.SendChatMessageRequest
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.call
@@ -20,7 +21,7 @@ import io.ktor.server.routing.route
  * (`configureRouting`) wraps them in `authenticate("auth-jwt")`, so every handler
  * has a [com.walkingtogether.core.http.requireUserId].
  */
-fun Route.chatRoutes(chatService: ChatService) {
+fun Route.chatRoutes(chatService: ChatService, chatHub: ChatHub) {
     route("/routes/{id}/messages") {
 
         // `afterId` is the polling cursor (exclusive); ids are ascending, so clients
@@ -44,6 +45,11 @@ fun Route.chatRoutes(chatService: ChatService) {
             val routeId = call.requirePathId()
             val request = call.receiveJson<SendChatMessageRequest>()
             val outcome = chatService.send(userId, routeId, request)
+            // Only a freshly stored message is fanned out: an idempotent clientId
+            // replay would otherwise produce a duplicate event for the same id.
+            if (outcome.created) {
+                chatHub.broadcast(routeId, ChatSocketEvent.NewMessage(outcome.message))
+            }
             call.respond(
                 if (outcome.created) HttpStatusCode.Created else HttpStatusCode.OK,
                 outcome.message,
@@ -56,6 +62,7 @@ fun Route.chatRoutes(chatService: ChatService) {
             val routeId = call.requirePathId()
             val messageId = call.requirePathId("messageId")
             chatService.delete(userId, routeId, messageId)
+            chatHub.broadcast(routeId, ChatSocketEvent.MessageDeleted(routeId, messageId))
             call.respond(HttpStatusCode.NoContent)
         }
     }

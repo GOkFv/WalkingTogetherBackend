@@ -6,6 +6,7 @@ import com.walkingtogether.core.security.PasswordHasher
 import com.walkingtogether.features.auth.AuthService
 import com.walkingtogether.features.auth.InMemoryAuthRepository
 import com.walkingtogether.features.chat.ChatRepository
+import com.walkingtogether.features.chat.ChatHub
 import com.walkingtogether.features.chat.ChatService
 import com.walkingtogether.features.chat.InMemoryChatRepository
 import com.walkingtogether.features.invites.InMemoryInviteRepository
@@ -51,6 +52,7 @@ fun ApplicationTestBuilder.installDomainApp(
     participantRepository: ParticipantRepository = InMemoryParticipantRepository(routeRepository),
     inviteRepository: InviteRepository = InMemoryInviteRepository(routeRepository, participantRepository),
     chatRepository: ChatRepository = InMemoryChatRepository(routeRepository, participantRepository),
+    chatHub: ChatHub = ChatHub(),
 ) {
     application {
         configureHttp(
@@ -66,6 +68,7 @@ fun ApplicationTestBuilder.installDomainApp(
             participantService = ParticipantService(participantRepository, Dispatchers.Unconfined),
             inviteService = InviteService(routeRepository, inviteRepository, Dispatchers.Unconfined),
             chatService = ChatService(chatRepository, Dispatchers.Unconfined),
+            chatHub = chatHub,
         )
     }
 }

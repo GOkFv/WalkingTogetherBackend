@@ -11,7 +11,11 @@ import io.ktor.server.plugins.compression.gzip
 import io.ktor.server.plugins.cors.routing.CORS
 import io.ktor.server.plugins.defaultheaders.DefaultHeaders
 import io.ktor.server.request.path
+import io.ktor.server.websocket.WebSockets
+import io.ktor.server.websocket.pingPeriod
+import io.ktor.server.websocket.timeout
 import org.slf4j.event.Level
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Cross-cutting HTTP plugins: request logging (no headers/query strings, so no secrets),
@@ -46,5 +50,15 @@ fun Application.configureHttpPlugins() {
         allowMethod(HttpMethod.Put)
         allowMethod(HttpMethod.Patch)
         allowMethod(HttpMethod.Delete)
+    }
+
+    // WebSocket chat feed. `pingPeriod` is the server heartbeat; a client that
+    // stops answering pings within `timeout` is disconnected and cleaned up by
+    // the route handler's `finally`.
+    install(WebSockets) {
+        pingPeriod = 15.seconds
+        timeout = 30.seconds
+        maxFrameSize = 64 * 1024
+        masking = false
     }
 }

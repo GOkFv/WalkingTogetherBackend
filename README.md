@@ -1,7 +1,7 @@
 # 🚶 Walking Together Backend
 
 > **AI/DSH:** контекст и правила — [`AGENTS.md`](AGENTS.md), общий контекст — [`../AGENTS.md`](../AGENTS.md).
-> Актуальное состояние: Flyway V1/V2, env-конфиг, `/health`, `/api/v1/routes` (+ участники, инвайты, чат), `/api/v1/walks`, 136 тестов.
+> Актуальное состояние: Flyway V1/V2, env-конфиг, `/health`, `/api/v1/routes` (+ участники, инвайты, чат polling + WebSocket), `/api/v1/walks`, 164 теста.
 
 Backend-сервер для мобильного приложения **Walking Together** — платформы для совместных прогулок, создания маршрутов и поиска спутников.
 
@@ -11,7 +11,7 @@ Kotlin 2.3 · Ktor 3.4 · Exposed 0.49 · PostgreSQL 16 · HikariCP · Flyway ·
 
 ## 🧱 Технологии
 
-* **Ktor** — HTTP-сервер и плагины (ContentNegotiation, StatusPages, CallLogging, CORS, Compression)
+* **Ktor** — HTTP-сервер и плагины (ContentNegotiation, StatusPages, CallLogging, CORS, Compression, WebSockets)
 * **Exposed** — доступ к БД
 * **Flyway** — версионированные миграции схемы
 * **HikariCP** — пул соединений (10 соединений, таймауты)
@@ -154,7 +154,7 @@ com.walkingtogether
 │   └── table/Users.kt          # LongIdTable
 ├── features/routes             # /api/v1/routes + points (Exposed + сервис + DTO)
 ├── features/participants       # /api/v1/routes/{id}/join + /participants (участники)
-├── features/chat               # /api/v1/routes/{id}/messages (чат маршрута)
+├── features/chat               # /api/v1/routes/{id}/messages + /chat/ws (чат маршрута)
 ├── features/invites            # /api/v1/routes/{id}/invites + /invites/{code}[/accept]
 ├── features/walks              # /api/v1/walks + track-points:batch
 ├── plugins                     # Security, Serialization, StatusPages, HttpPlugins, Routing
@@ -234,6 +234,7 @@ Header: `Authorization: Bearer JWT_TOKEN`
 | GET | `/api/v1/routes/{id}/messages` | сообщения маршрута (`afterId`, `limit`; polling) |
 | POST | `/api/v1/routes/{id}/messages` | отправить сообщение (идемпотентно по `clientId`) |
 | DELETE | `/api/v1/routes/{id}/messages/{messageId}` | soft delete (sender или владелец маршрута) |
+| GET | `/api/v1/routes/{id}/chat/ws` | WebSocket-лента чата (JWT в header или `?token=`) |
 | POST | `/api/v1/routes/{id}/invites` | создать инвайт (только владелец; идемпотентно) |
 | GET | `/api/v1/invites/{code}` | превью инвайта |
 | POST | `/api/v1/invites/{code}/accept` | принять инвайт (идемпотентно) |
@@ -278,6 +279,35 @@ Header: `Authorization: Bearer JWT_TOKEN`
 * Удаление — soft delete (`deleted_at`), доступно отправителю (даже если он вышел из маршрута) или владельцу маршрута, иначе `403`; неизвестный/чужой/повторно удалённый id → `404`.
 * `senderName` берётся из `users`; если автор удалён (`sender_id = NULL`), поля `senderId`/`senderName` не отдаются.
 
+WebSocket-лента чата (`ChatHub`, in-process):
+
+```text
+GET /api/v1/routes/{id}/chat/ws
+Authorization: Bearer <JWT>          # предпочтительно
+# или для клиентов без header на upgrade:
+GET /api/v1/routes/{id}/chat/ws?token=<JWT>
+```
+
+* Доступ — тот же, что у REST-чата (владелец или участник). Проверка идёт **до** upgrade: нет/битый/истёкший токен → `401`, не участник → `403`, нет/удалён маршрут → `404` (обычный JSON `{error,message}`). Токен не логируется: `CallLogging` пишет только path без query.
+* Сокет только server → client: сообщения по-прежнему отправляются через `POST /api/v1/routes/{id}/messages`, после чего сервер рассылает событие всем подключённым к этому маршруту. Входящие кадры клиента игнорируются.
+* Heartbeat: Ktor `WebSockets` шлёт ping каждые 15 с; клиент, не ответивший за 30 с, отключается. При закрытии/ошибке сессия удаляется из `ChatHub`, «мёртвые» сессии вычищаются и при неудачной отправке.
+
+События:
+
+```json
+// новое сообщение (тот же DTO, что возвращает POST /messages)
+{"type":"message","message":{"id":1,"routeId":1,"senderId":2,"senderName":"bob","message":"Привет","clientId":"<uuid>","createdAt":"2026-05-01T09:00:00Z"}}
+
+// сообщение удалено (после успешного DELETE /messages/{messageId})
+{"type":"deleted","routeId":1,"messageId":1}
+```
+
+* `message` broadcast-ится только при создании нового сообщения (`201`); идемпотентный повтор `clientId` (`200`) событие не дублирует. `clientId`, `senderId`, `senderName` могут отсутствовать.
+* `deleted` уходит после успешного soft delete.
+* После переподключения клиент догоняет пропущенные сообщения обычным `GET /api/v1/routes/{id}/messages?afterId=<последний id>`.
+* За reverse proxy нужно разрешить проброс заголовков `Upgrade`/`Connection` (обычно достаточно `proxy_set_header Upgrade $http_upgrade;`).
+* **Ограничение:** реестр сессий живёт в памяти процесса. При нескольких инстансах backend сообщение, созданное на инстансе A, не получит клиент, подключённый к B — для этого нужен внешний pub/sub (Redis, NATS). В одном процессе ограничение не проявляется.
+
 Инвайты (короткие коды, создаёт только владелец маршрута):
 
 ```json
@@ -319,7 +349,7 @@ Header: `Authorization: Bearer JWT_TOKEN`
 ./gradlew test
 ```
 
-Тесты не требуют БД (136 тестов): `PasswordHasher`, `JwtService` (генерация/валидация/истёкший токен/чужой секрет), `AppConfig` (fail-fast), `AuthValidation`, `AuthService` на in-memory репозитории и Ktor-тесты API (`/health`, `/auth/*`, `/api/v1/routes`, `/api/v1/walks`, участники маршрута, инвайты, чат маршрута) через `testApplication`. In-memory репозитории повторяют семантику БД: unique-ключи, soft delete и пересчёт `currentParticipants` при join/leave.
+Тесты не требуют БД (164 теста): `PasswordHasher`, `JwtService` (генерация/валидация/истёкший токен/чужой секрет), `AppConfig` (fail-fast), `AuthValidation`, `AuthService` на in-memory репозитории и Ktor-тесты API (`/health`, `/auth/*`, `/api/v1/routes`, `/api/v1/walks`, участники маршрута, инвайты, чат маршрута) через `testApplication`. WebSocket покрыт юнит-тестами `ChatHub` (fan-out по маршруту, удаление мёртвых сессий, JSON-формат), `ChatWebSocketAuth` (header/query/token-ошибки), `ChatService.ensureAccess` и интеграционными тестами с `ktor-client-websockets` (broadcast, отсутствие дубля при replay, deleted, отказы). In-memory репозитории повторяют семантику БД: unique-ключи, soft delete и пересчёт `currentParticipants` при join/leave.
 
 Полная сборка: `./gradlew build`.
 
@@ -349,8 +379,8 @@ Header: `Authorization: Bearer JWT_TOKEN`
 * [x] Участники маршрута: join/leave/participants (идемпотентно, лимит мест `409 route_full`)
 * [x] Инвайты: короткие коды, превью, идемпотентный accept (`409 invite_expired`/`invite_exhausted`/`route_full`)
 * [x] Чат маршрута: polling-лента, отправка с идемпотентным `clientId`, soft delete
+* [x] WebSocket-лента чата: JWT в header/`?token=`, broadcast новых сообщений и удалений
 * [ ] Уведомления
-* [ ] WebSocket для совместных прогулок
 * [ ] Rate limiting на `/auth/*`
 
 ---

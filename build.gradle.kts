@@ -31,6 +31,7 @@ dependencies {
     implementation(libs.ktor.server.cors)
     implementation(libs.ktor.server.compression)
     implementation(libs.ktor.server.default.headers)
+    implementation(libs.ktor.server.websockets)
     implementation(libs.logback.classic)
 
     // Database
@@ -48,6 +49,7 @@ dependencies {
 
     // Tests
     testImplementation(libs.ktor.server.test.host)
+    testImplementation(libs.ktor.client.websockets)
     testImplementation(libs.kotlin.test.junit)
 }
 

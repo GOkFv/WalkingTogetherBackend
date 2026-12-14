@@ -94,6 +94,13 @@ class ChatService(
         }
     }
 
+    /**
+     * Access check for non-REST callers (the WebSocket handshake): a missing route
+     * is a `404`, an outsider is a `403`, exactly like [list]/[send].
+     */
+    suspend fun ensureAccess(userId: Long, routeId: Long): ChatRouteAccess.Allowed =
+        withContext(ioDispatcher) { requireAccess(routeId, userId) }
+
     private suspend fun requireAccess(routeId: Long, userId: Long): ChatRouteAccess.Allowed =
         when (val access = repository.access(routeId, userId)) {
             ChatRouteAccess.RouteNotFound -> throw NotFoundException("Route not found")

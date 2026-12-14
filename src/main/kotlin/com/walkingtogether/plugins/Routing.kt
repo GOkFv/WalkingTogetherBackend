@@ -4,9 +4,11 @@ import com.walkingtogether.core.database.DatabaseFactory
 import com.walkingtogether.core.http.HealthResponse
 import com.walkingtogether.features.auth.AuthService
 import com.walkingtogether.features.auth.authRoutes
+import com.walkingtogether.features.chat.ChatHub
 import com.walkingtogether.features.chat.ChatService
 import com.walkingtogether.features.chat.ExposedChatRepository
 import com.walkingtogether.features.chat.chatRoutes
+import com.walkingtogether.features.chat.chatWebSocketRoutes
 import com.walkingtogether.features.invites.ExposedInviteRepository
 import com.walkingtogether.features.invites.InviteService
 import com.walkingtogether.features.invites.inviteRoutes
@@ -41,6 +43,7 @@ fun Application.configureRouting(
     participantService: ParticipantService = ParticipantService(ExposedParticipantRepository()),
     inviteService: InviteService = InviteService(ExposedRouteRepository(), ExposedInviteRepository()),
     chatService: ChatService = ChatService(ExposedChatRepository()),
+    chatHub: ChatHub = ChatHub.shared,
 ) {
     routing {
         get("/health") {
@@ -66,8 +69,12 @@ fun Application.configureRouting(
                 walkRoutes(walkService)
                 participantRoutes(participantService)
                 inviteRoutes(inviteService)
-                chatRoutes(chatService)
+                chatRoutes(chatService, chatHub)
             }
+
+            // Registered outside `authenticate("auth-jwt")`: the handshake also
+            // accepts `?token=` for clients that cannot set upgrade headers.
+            chatWebSocketRoutes(chatService, authService.jwtService, chatHub)
         }
     }
 }
