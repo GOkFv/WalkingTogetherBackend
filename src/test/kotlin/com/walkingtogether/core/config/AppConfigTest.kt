@@ -3,6 +3,7 @@ package com.walkingtogether.core.config
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class AppConfigTest {
@@ -77,5 +78,38 @@ class AppConfigTest {
 
         assertEquals(60L, config.jwt.ttlMinutes)
         assertEquals(8080, config.port)
+    }
+
+    @Test
+    fun `push is disabled by default and never blocks startup`() {
+        val config = AppConfig.load(validEnv)
+
+        assertEquals("", config.push.projectId)
+        assertEquals("", config.push.serviceToken)
+        assertFalse(config.push.enabled)
+    }
+
+    @Test
+    fun `push is enabled only when both values are present`() {
+        val enabled = AppConfig.load(
+            validEnv + mapOf(
+                "RUSTORE_PUSH_PROJECT_ID" to "project",
+                "RUSTORE_PUSH_SERVICE_TOKEN" to "token",
+            )
+        )
+        assertEquals("project", enabled.push.projectId)
+        assertEquals("token", enabled.push.serviceToken)
+        assertTrue(enabled.push.enabled)
+
+        val partial = AppConfig.load(validEnv + mapOf("RUSTORE_PUSH_PROJECT_ID" to "project"))
+        assertFalse(partial.push.enabled)
+
+        val blank = AppConfig.load(
+            validEnv + mapOf(
+                "RUSTORE_PUSH_PROJECT_ID" to "   ",
+                "RUSTORE_PUSH_SERVICE_TOKEN" to "token",
+            )
+        )
+        assertFalse(blank.push.enabled)
     }
 }

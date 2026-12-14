@@ -79,6 +79,9 @@ interface ChatRepository {
      */
     suspend fun routeAudience(routeId: Long): Set<Long>
 
+    /** Title of the non-deleted route, or `null` when the route is missing/deleted. */
+    suspend fun routeTitle(routeId: Long): String?
+
     /** Non-deleted messages of [routeId] with `id > afterId`, ordered by `id ASC`. */
     suspend fun list(routeId: Long, afterId: Long?, limit: Int): List<ChatMessageRecord>
 
@@ -143,6 +146,18 @@ class ExposedChatRepository : ChatRepository {
             .where { WalkParticipantsTable.routeId eq EntityID(routeId, RoutesTable) }
             .forEach { audience += it[WalkParticipantsTable.userId].value }
         audience
+    }
+
+    override suspend fun routeTitle(routeId: Long): String? = transaction {
+        RoutesTable
+            .select(RoutesTable.title)
+            .where {
+                (RoutesTable.id eq EntityID(routeId, RoutesTable)) and
+                    RoutesTable.deletedAt.isNull()
+            }
+            .limit(1)
+            .singleOrNull()
+            ?.get(RoutesTable.title)
     }
 
     override suspend fun list(routeId: Long, afterId: Long?, limit: Int): List<ChatMessageRecord> =

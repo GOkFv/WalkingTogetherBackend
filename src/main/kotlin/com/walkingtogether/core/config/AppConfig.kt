@@ -20,6 +20,17 @@ data class JwtSettings(
 )
 
 /**
+ * RuStore Push settings. Both values are optional: when either is blank the
+ * sender is disabled (no-op) and the backend still starts without push.
+ */
+data class PushSettings(
+    val projectId: String,
+    val serviceToken: String,
+) {
+    val enabled: Boolean get() = projectId.isNotBlank() && serviceToken.isNotBlank()
+}
+
+/**
  * Application configuration read exclusively from environment variables.
  *
  * Required (no defaults, fail-fast):
@@ -33,6 +44,8 @@ data class JwtSettings(
  *  - `JWT_AUDIENCE`      = walkingtogether
  *  - `JWT_TTL_MINUTES`   = 60
  *  - `PORT`              = 8080 (also applied by application.conf)
+ *  - `RUSTORE_PUSH_PROJECT_ID`    — blank/unset = RuStore push disabled
+ *  - `RUSTORE_PUSH_SERVICE_TOKEN` — blank/unset = RuStore push disabled
  */
 object AppConfig {
 
@@ -49,6 +62,7 @@ object AppConfig {
         val database: DatabaseSettings,
         val jwt: JwtSettings,
         val port: Int,
+        val push: PushSettings,
     )
 
     fun load(env: Map<String, String> = System.getenv()): Config {
@@ -91,6 +105,12 @@ object AppConfig {
                     ?: DEFAULT_JWT_TTL_MINUTES,
             ),
             port = env["PORT"]?.toIntOrNull()?.takeIf { it in 1..65535 } ?: DEFAULT_PORT,
+            // Push is optional: not listed in `errors`, so a missing pair never
+            // blocks local startup. Secrets are never logged.
+            push = PushSettings(
+                projectId = env["RUSTORE_PUSH_PROJECT_ID"]?.trim().orEmpty(),
+                serviceToken = env["RUSTORE_PUSH_SERVICE_TOKEN"]?.trim().orEmpty(),
+            ),
         )
     }
 }

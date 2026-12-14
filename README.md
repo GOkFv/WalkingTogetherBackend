@@ -1,7 +1,7 @@
 # 🚶 Walking Together Backend
 
 > **AI/DSH:** контекст и правила — [`AGENTS.md`](AGENTS.md), общий контекст — [`../AGENTS.md`](../AGENTS.md).
-> Актуальное состояние: Flyway V1/V2, env-конфиг, `/health`, `/api/v1/routes` (+ участники, инвайты, чат polling + WebSocket по маршруту и по всем маршрутам пользователя), `/api/v1/walks`, 181 тест.
+> Актуальное состояние: Flyway V1/V2/V3, env-конфиг, `/health`, `/api/v1/routes` (+ участники, инвайты, чат polling + WebSocket по маршруту и по всем маршрутам пользователя), `/api/v1/walks`, RuStore Push для сообщений чата (FCM не используется), 203 теста.
 
 Backend-сервер для мобильного приложения **Walking Together** — платформы для совместных прогулок, создания маршрутов и поиска спутников.
 
@@ -36,8 +36,12 @@ Kotlin 2.3 · Ktor 3.4 · Exposed 0.49 · PostgreSQL 16 · HikariCP · Flyway ·
 | `JWT_AUDIENCE` | нет | `walkingtogether` | `aud` токена |
 | `JWT_TTL_MINUTES` | нет | `60` | Время жизни access-токена |
 | `PORT` | нет | `8080` | HTTP-порт (`application.conf`: `port = ${?PORT}`) |
+| `RUSTORE_PUSH_PROJECT_ID` | нет | — (пусто) | Project id RuStore Push; пусто → push выключен |
+| `RUSTORE_PUSH_SERVICE_TOKEN` | нет | — (пусто) | Service token RuStore Push (секрет, не логируется); пусто → push выключен |
 
 Если `JWT_SECRET` или `DB_PASSWORD` не заданы (или `JWT_SECRET` короче 32 символов), приложение **падает на старте** с понятным сообщением — без «тихих» дефолтных секретов.
+
+RuStore Push **необязателен**: если хотя бы одна из переменных `RUSTORE_PUSH_*` пуста, backend стартует и чат работает как обычно, а отправка push становится no-op (HTTP-клиент даже не создаётся). Обе переменные заданы → push включён; сервис-токен никогда не пишется в лог.
 
 Скопируйте `.env.example` → `.env` (для Docker Compose) или задайте переменные в окружении IDE/терминала.
 
@@ -79,6 +83,7 @@ Flyway.configure()
 |---|---|
 | `V1__init_users.sql` | `users` (BIGSERIAL PK, `password_hash`, `email_verified`, `created_at`, `updated_at`) |
 | `V2__domain.sql` | доводит существующую `users` (rename `password`→`password_hash`, `id`→BIGINT, недостающие колонки) и создаёт `routes`, `route_points`, `walks`, `walk_participants`, `walk_track_points`, `chat_messages`, `notifications`, `invites` + индексы/триггеры |
+| `V3__push_tokens.sql` | `push_tokens`: `user_id → users(id) ON DELETE CASCADE`, `token TEXT UNIQUE`, `platform` (по умолчанию `RUSTORE`), `created_at`/`updated_at`, индекс по `user_id` |
 
 Особенности:
 
@@ -90,8 +95,8 @@ Flyway.configure()
 
 ```sql
 DROP TABLE IF EXISTS
-  walk_track_points, walk_participants, chat_messages, notifications, invites,
-  route_points, walks, routes, users, flyway_schema_history
+  push_tokens, walk_track_points, walk_participants, chat_messages, notifications,
+  invites, route_points, walks, routes, users, flyway_schema_history
 CASCADE;
 DROP FUNCTION IF EXISTS set_updated_at() CASCADE;
 DROP FUNCTION IF EXISTS sync_route_participants() CASCADE;
@@ -155,12 +160,13 @@ com.walkingtogether
 ├── features/routes             # /api/v1/routes + points (Exposed + сервис + DTO)
 ├── features/participants       # /api/v1/routes/{id}/join + /participants (участники)
 ├── features/chat               # /api/v1/routes/{id}/messages + WS /routes/{id}/chat/ws и /chat/ws
+├── features/push               # /api/v1/push/tokens, RuStorePushSender, ChatPushNotifier
 ├── features/invites            # /api/v1/routes/{id}/invites + /invites/{code}[/accept]
 ├── features/walks              # /api/v1/walks + track-points:batch
 ├── plugins                     # Security, Serialization, StatusPages, HttpPlugins, Routing
 └── resources
     ├── application.conf
-    └── db/migration/V1__init_users.sql, V2__domain.sql
+    └── db/migration/V1__init_users.sql, V2__domain.sql, V3__push_tokens.sql
 ```
 
 ---
@@ -236,6 +242,9 @@ Header: `Authorization: Bearer JWT_TOKEN`
 | DELETE | `/api/v1/routes/{id}/messages/{messageId}` | soft delete (sender или владелец маршрута) |
 | GET | `/api/v1/routes/{id}/chat/ws` | WebSocket-лента чата (JWT в header или `?token=`) |
 | GET | `/api/v1/chat/ws` | WebSocket-лента чата по всем маршрутам пользователя (JWT в header или `?token=`) |
+| POST | `/api/v1/push/tokens` | зарегистрировать/переназначить push-токен (`{token, platform?}`) |
+| DELETE | `/api/v1/push/tokens` | удалить свой push-токен (`{token}`) |
+| GET | `/api/v1/push/tokens` | свои push-токены (`{count, items}`) |
 | POST | `/api/v1/routes/{id}/invites` | создать инвайт (только владелец; идемпотентно) |
 | GET | `/api/v1/invites/{code}` | превью инвайта |
 | POST | `/api/v1/invites/{code}/accept` | принять инвайт (идемпотентно) |
@@ -320,6 +329,31 @@ GET /api/v1/chat/ws?token=<JWT>
 * За reverse proxy нужно разрешить проброс заголовков `Upgrade`/`Connection` (обычно достаточно `proxy_set_header Upgrade $http_upgrade;`).
 * **Ограничение:** реестр сессий и расчёт аудитории живут в памяти/БД одного процесса. При нескольких инстансах backend сообщение, созданное на инстансе A, не получит клиент, подключённый к B — для этого нужен внешний pub/sub (Redis, NATS), который доставляет событие во все инстансы, а каждый инстанс рассылает его своим user-сессиям. В одном процессе ограничение не проявляется.
 
+RuStore Push для сообщений чата (killed process):
+
+```text
+POST   /api/v1/push/tokens   {"token":"<device push token>","platform":"RUSTORE"}  -> 201 (новый) / 200 (обновлён/переназначен) {"ok":true}
+DELETE /api/v1/push/tokens   {"token":"<device push token>"}                       -> 204
+GET    /api/v1/push/tokens                                                        -> 200 {"count":1,"items":[{"id":1,"token":"...","platform":"RUSTORE","createdAt":"...","updatedAt":"..."}]}
+```
+
+* Все три эндпоинта требуют JWT; `GET` и `DELETE` видят только токены текущего пользователя (чужой токен удалить нельзя — ответ всё равно `204`, без раскрытия). `token` — 1..4096 символов после `trim`; `platform` необязателен, по умолчанию/в верхнем регистре `RUSTORE`, допустимы `A-Z0-9_` до 32 символов.
+* `push_tokens.token` глобально `UNIQUE`: если на устройстве вошёл другой аккаунт и зарегистрировал тот же токен, строка **переназначается** новому `user_id` (дубля нет, старый владелец перестаёт получать push).
+* На **новое** сообщение чата (`POST /messages`, `201`, `created=true`) `ChatPushNotifier` берёт актуальную аудиторию маршрута (владелец + `walk_participants`), исключает отправителя, выбирает токены `platform = RUSTORE` (один токен — один владелец) и отправляет каждому. Идемпотентный повтор `clientId` (`200`) и soft delete push не отправляют.
+* `title` = `senderName` (`<=100`), `body` = `<routeTitle>: <message>`; если у маршрута пустой заголовок — просто `<message>` (`<=500`). Управляющие символы заменяются пробелами, переводы строк схлопываются, лишние пробелы обрезаются.
+* Отправка асинхронная (`Dispatchers.IO`), ответ `POST /messages` её не ждёт; ошибка push не влияет на чат. Запрос в RuStore:
+
+```http
+POST https://vkpns.rustore.ru/v1/projects/{projectId}/messages:send
+Authorization: Bearer {RUSTORE_PUSH_SERVICE_TOKEN}
+Content-Type: application/json
+
+{"message":{"token":"...","notification":{"title":"<sender>","body":"<text>"},"android":{"ttl":"604800s","notification":{"channel_id":"chat_messages"}}}}
+```
+
+* `404` или тело с `NOT_FOUND` → невалидный токен удаляется из `push_tokens`. `401/403/429/5xx` и сетевые ошибки → только лог, токен и чат не затрагиваются.
+* **Ограничение:** FCM не используется — push получает только приложение **RuStore**, установленное на устройстве (у кого нет RuStore/токена — получат сообщение через polling/WebSocket). Доставка best-effort, без очереди и ретраев: если процесс завершится между `201` и отправкой, push может потеряться, но сообщение останется в БД и чате.
+
 Инвайты (короткие коды, создаёт только владелец маршрута):
 
 ```json
@@ -361,7 +395,7 @@ GET /api/v1/chat/ws?token=<JWT>
 ./gradlew test
 ```
 
-Тесты не требуют БД (181 тест): `PasswordHasher`, `JwtService` (генерация/валидация/истёкший токен/чужой секрет), `AppConfig` (fail-fast), `AuthValidation`, `AuthService` на in-memory репозитории и Ktor-тесты API (`/health`, `/auth/*`, `/api/v1/routes`, `/api/v1/walks`, участники маршрута, инвайты, чат маршрута) через `testApplication`. WebSocket покрыт юнит-тестами `ChatHub` (fan-out по маршруту и по user-сессиям, отсутствие дублей, stranger, актуальная аудитория без кэша, удаление мёртвых сессий, JSON-формат), `ChatWebSocketAuth` (header/query/token-ошибки), `ChatService.ensureAccess` и интеграционными тестами с `ktor-client-websockets` (broadcast по маршруту и по всем маршрутам пользователя, отсутствие дубля при replay, deleted, отказы). In-memory репозитории повторяют семантику БД: unique-ключи, soft delete и пересчёт `currentParticipants` при join/leave.
+Тесты не требуют БД (203 теста): `PasswordHasher`, `JwtService` (генерация/валидация/истёкший токен/чужой секрет), `AppConfig` (fail-fast, push выключен по умолчанию), `AuthValidation`, `AuthService` на in-memory репозитории и Ktor-тесты API (`/health`, `/auth/*`, `/api/v1/routes`, `/api/v1/walks`, участники маршрута, инвайты, чат маршрута, push-токены) через `testApplication`. WebSocket покрыт юнит-тестами `ChatHub` (fan-out по маршруту и по user-сессиям, отсутствие дублей, stranger, актуальная аудитория без кэша, удаление мёртвых сессий, JSON-формат), `ChatWebSocketAuth` (header/query/token-ошибки), `ChatService.ensureAccess` и интеграционными тестами с `ktor-client-websockets` (broadcast по маршруту и по всем маршрутам пользователя, отсутствие дубля при replay, deleted, отказы). Push покрыт тестами токенов (upsert/переназначение/удаление/валидация/401), `RuStorePushSender` (точный payload/URL/Bearer, disabled no-op, `404`/`NOT_FOUND`, `401/403/429/5xx`, сетевые исключения, санитайз длины), `ChatPushNotifier` (аудитория без отправителя, префикс маршрута, удаление невалидного токена, изоляция ошибок) и интеграцией «сообщение чата → push» (replay/delete не шлют). In-memory репозитории повторяют семантику БД: unique-ключи, soft delete и пересчёт `currentParticipants` при join/leave.
 
 Полная сборка: `./gradlew build`.
 
@@ -374,7 +408,8 @@ GET /api/v1/chat/ws?token=<JWT>
 * Единый JSON-контракт ошибок, без стектрейсов и внутренних текстов.
 * Email нормализуется (`trim` + `lowercase`), уникальный индекс `lower(email)`.
 * Дубликат email → `409`, а не `400`, что не даёт клиенту путать конфликт с валидацией.
-* Логи запросов — без заголовков/query-строк, секреты не логируются.
+* Логи запросов — без заголовков/query-строк, секреты не логируются (включая `RUSTORE_PUSH_SERVICE_TOKEN` и push-токены).
+* Push-токены: `GET/DELETE /api/v1/push/tokens` работают только со своими строками; токен передаётся в теле, а не в URL.
 * CORS настроен (для Android не нужен, для web-клиентов — да); перед публичным деплоем ограничьте `anyHost()`.
 * Скомпрометированные ранее значения (JWT-секрет, пароль БД из истории git) считаются недействительными — их нужно ротировать и вычистить из истории (`git filter-repo`).
 
@@ -392,6 +427,7 @@ GET /api/v1/chat/ws?token=<JWT>
 * [x] Инвайты: короткие коды, превью, идемпотентный accept (`409 invite_expired`/`invite_exhausted`/`route_full`)
 * [x] Чат маршрута: polling-лента, отправка с идемпотентным `clientId`, soft delete
 * [x] WebSocket-лента чата: JWT в header/`?token=`, broadcast новых сообщений и удалений (по маршруту и по всем маршрутам пользователя)
+* [x] RuStore Push для новых сообщений чата (токены устройств, FCM не используется)
 * [ ] Уведомления
 * [ ] Rate limiting на `/auth/*`
 

@@ -15,6 +15,11 @@ import com.walkingtogether.features.invites.inviteRoutes
 import com.walkingtogether.features.participants.ExposedParticipantRepository
 import com.walkingtogether.features.participants.ParticipantService
 import com.walkingtogether.features.participants.participantRoutes
+import com.walkingtogether.features.push.ChatPushNotifier
+import com.walkingtogether.features.push.ExposedPushTokenRepository
+import com.walkingtogether.features.push.NoopPushSender
+import com.walkingtogether.features.push.PushTokenService
+import com.walkingtogether.features.push.pushRoutes
 import com.walkingtogether.features.routes.ExposedRouteRepository
 import com.walkingtogether.features.routes.RouteService
 import com.walkingtogether.features.routes.routeRoutes
@@ -44,6 +49,13 @@ fun Application.configureRouting(
     inviteService: InviteService = InviteService(ExposedRouteRepository(), ExposedInviteRepository()),
     chatService: ChatService = ChatService(ExposedChatRepository()),
     chatHub: ChatHub = ChatHub(routeAudience = chatService::routeAudience),
+    pushTokenService: PushTokenService = PushTokenService(ExposedPushTokenRepository()),
+    chatPushNotifier: ChatPushNotifier = ChatPushNotifier(
+        repository = ExposedPushTokenRepository(),
+        pushSender = NoopPushSender(),
+        routeAudience = chatService::routeAudience,
+        routeTitle = chatService::routeTitle,
+    ),
 ) {
     routing {
         get("/health") {
@@ -69,7 +81,8 @@ fun Application.configureRouting(
                 walkRoutes(walkService)
                 participantRoutes(participantService)
                 inviteRoutes(inviteService)
-                chatRoutes(chatService, chatHub)
+                chatRoutes(chatService, chatHub, chatPushNotifier)
+                pushRoutes(pushTokenService)
             }
 
             // Registered outside `authenticate("auth-jwt")`: the handshake also

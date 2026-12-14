@@ -109,6 +109,13 @@ class ChatService(
     suspend fun routeAudience(routeId: Long): Set<Long> =
         withContext(ioDispatcher) { repository.routeAudience(routeId) }
 
+    /**
+     * Title of [routeId] for the push-notification body prefix; `null` when the
+     * route is missing/deleted (then the push falls back to the bare message).
+     */
+    suspend fun routeTitle(routeId: Long): String? =
+        withContext(ioDispatcher) { repository.routeTitle(routeId) }
+
     private suspend fun requireAccess(routeId: Long, userId: Long): ChatRouteAccess.Allowed =
         when (val access = repository.access(routeId, userId)) {
             ChatRouteAccess.RouteNotFound -> throw NotFoundException("Route not found")

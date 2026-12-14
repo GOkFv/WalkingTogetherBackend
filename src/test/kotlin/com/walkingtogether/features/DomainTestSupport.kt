@@ -15,6 +15,10 @@ import com.walkingtogether.features.invites.InviteService
 import com.walkingtogether.features.participants.InMemoryParticipantRepository
 import com.walkingtogether.features.participants.ParticipantRepository
 import com.walkingtogether.features.participants.ParticipantService
+import com.walkingtogether.features.push.InMemoryPushTokenRepository
+import com.walkingtogether.features.push.NoopPushSender
+import com.walkingtogether.features.push.PushSender
+import com.walkingtogether.features.push.PushTokenRepository
 import com.walkingtogether.features.routes.RouteRepository
 import com.walkingtogether.features.routes.RouteService
 import com.walkingtogether.features.walks.WalkRepository
@@ -53,6 +57,9 @@ fun ApplicationTestBuilder.installDomainApp(
     inviteRepository: InviteRepository = InMemoryInviteRepository(routeRepository, participantRepository),
     chatRepository: ChatRepository = InMemoryChatRepository(routeRepository, participantRepository),
     chatHub: ChatHub = ChatHub(routeAudience = chatRepository::routeAudience),
+    // Push is disabled by default in tests; push/chat-push suites inject their own.
+    pushTokenRepository: PushTokenRepository = InMemoryPushTokenRepository(),
+    pushSender: PushSender = NoopPushSender(),
 ) {
     application {
         configureHttp(
@@ -69,6 +76,8 @@ fun ApplicationTestBuilder.installDomainApp(
             inviteService = InviteService(routeRepository, inviteRepository, Dispatchers.Unconfined),
             chatService = ChatService(chatRepository, Dispatchers.Unconfined),
             chatHub = chatHub,
+            pushTokenRepository = pushTokenRepository,
+            pushSender = pushSender,
         )
     }
 }

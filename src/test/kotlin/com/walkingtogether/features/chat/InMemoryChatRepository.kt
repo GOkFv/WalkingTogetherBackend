@@ -50,6 +50,9 @@ class InMemoryChatRepository(
         return audience
     }
 
+    override suspend fun routeTitle(routeId: Long): String? =
+        routeRepository.findActiveById(routeId)?.title
+
     override suspend fun list(routeId: Long, afterId: Long?, limit: Int): List<ChatMessageRecord> =
         messages
             .asSequence()

@@ -34,6 +34,9 @@ services:
       JWT_ISSUER: ${JWT_ISSUER:-walkingtogether}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-walkingtogether}
       JWT_TTL_MINUTES: ${JWT_TTL_MINUTES:-60}
+      # Optional: blank/absent disables RuStore Push.
+      RUSTORE_PUSH_PROJECT_ID: ${RUSTORE_PUSH_PROJECT_ID:-}
+      RUSTORE_PUSH_SERVICE_TOKEN: ${RUSTORE_PUSH_SERVICE_TOKEN:-}
       PORT: "8080"
     ports:
       - "${PORT:-8080}:8080"

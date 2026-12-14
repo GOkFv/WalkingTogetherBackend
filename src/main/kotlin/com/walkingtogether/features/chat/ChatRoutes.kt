@@ -7,6 +7,7 @@ import com.walkingtogether.core.http.requirePathId
 import com.walkingtogether.core.http.requireUserId
 import com.walkingtogether.features.chat.models.ChatSocketEvent
 import com.walkingtogether.features.chat.models.SendChatMessageRequest
+import com.walkingtogether.features.push.ChatPushNotifier
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.call
 import io.ktor.server.response.respond
@@ -21,7 +22,11 @@ import io.ktor.server.routing.route
  * (`configureRouting`) wraps them in `authenticate("auth-jwt")`, so every handler
  * has a [com.walkingtogether.core.http.requireUserId].
  */
-fun Route.chatRoutes(chatService: ChatService, chatHub: ChatHub) {
+fun Route.chatRoutes(
+    chatService: ChatService,
+    chatHub: ChatHub,
+    chatPushNotifier: ChatPushNotifier,
+) {
     route("/routes/{id}/messages") {
 
         // `afterId` is the polling cursor (exclusive); ids are ascending, so clients
@@ -51,6 +56,16 @@ fun Route.chatRoutes(chatService: ChatService, chatHub: ChatHub) {
                 // Fire-and-forget: route + user sessions are notified in the hub's
                 // own scope, so a slow socket can never delay (or fail) this 201.
                 chatHub.dispatch(routeId, ChatSocketEvent.NewMessage(outcome.message))
+
+                // Same best-effort, off-request push to the other route members'
+                // devices (RuStore). Skipped for an idempotent replay below and
+                // never sent for deletes; failures are logged inside the notifier.
+                chatPushNotifier.dispatch(
+                    routeId = routeId,
+                    senderId = userId,
+                    senderName = outcome.message.senderName,
+                    message = outcome.message.message,
+                )
             }
             call.respond(
                 if (outcome.created) HttpStatusCode.Created else HttpStatusCode.OK,

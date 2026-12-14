@@ -13,6 +13,13 @@ import com.walkingtogether.features.invites.ExposedInviteRepository
 import com.walkingtogether.features.invites.InviteService
 import com.walkingtogether.features.participants.ExposedParticipantRepository
 import com.walkingtogether.features.participants.ParticipantService
+import com.walkingtogether.features.push.ChatPushNotifier
+import com.walkingtogether.features.push.ExposedPushTokenRepository
+import com.walkingtogether.features.push.NoopPushSender
+import com.walkingtogether.features.push.PushSender
+import com.walkingtogether.features.push.PushTokenRepository
+import com.walkingtogether.features.push.PushTokenService
+import com.walkingtogether.features.push.RuStorePushSender
 import com.walkingtogether.features.routes.ExposedRouteRepository
 import com.walkingtogether.features.routes.RouteService
 import com.walkingtogether.features.walks.ExposedWalkRepository
@@ -37,7 +44,17 @@ fun Application.module() {
     log.info("Starting Walking Together backend (port={})", config.port)
 
     DatabaseFactory.init(config.database)
+
+    // Blank project id/service token -> disabled: no HTTP client is created and
+    // chat works without push. The service token is never logged.
+    val pushSender = RuStorePushSender(
+        projectId = config.push.projectId,
+        serviceToken = config.push.serviceToken,
+    )
+    log.info("RuStore push enabled={}", pushSender.enabled)
+
     monitor.subscribe(ApplicationStopped) {
+        pushSender.close()
         DatabaseFactory.close()
         log.info("Database pool closed")
     }
@@ -53,7 +70,11 @@ fun Application.module() {
         hasher = PasswordHasher(),
     )
 
-    configureHttp(authService, healthCheck = DatabaseFactory::ping)
+    configureHttp(
+        authService,
+        healthCheck = DatabaseFactory::ping,
+        pushSender = pushSender,
+    )
 }
 
 /**
@@ -72,6 +93,17 @@ fun Application.configureHttp(
     // user-level WebSocket fan-out. It is built from chatService, so every Ktor
     // application (and every test) gets its own isolated registry.
     chatHub: ChatHub = ChatHub(routeAudience = chatService::routeAudience),
+    // Push is opt-in: the default wiring is a disabled sender + Exposed token
+    // repository, so tests and local runs without RuStore credentials still boot.
+    pushTokenRepository: PushTokenRepository = ExposedPushTokenRepository(),
+    pushSender: PushSender = NoopPushSender(),
+    pushTokenService: PushTokenService = PushTokenService(pushTokenRepository),
+    chatPushNotifier: ChatPushNotifier = ChatPushNotifier(
+        repository = pushTokenRepository,
+        pushSender = pushSender,
+        routeAudience = chatService::routeAudience,
+        routeTitle = chatService::routeTitle,
+    ),
 ) {
     configureSerialization()
     configureHttpPlugins()
@@ -86,5 +118,7 @@ fun Application.configureHttp(
         inviteService,
         chatService,
         chatHub,
+        pushTokenService = pushTokenService,
+        chatPushNotifier = chatPushNotifier,
     )
 }

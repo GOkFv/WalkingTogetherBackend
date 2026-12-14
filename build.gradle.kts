@@ -34,6 +34,10 @@ dependencies {
     implementation(libs.ktor.server.websockets)
     implementation(libs.logback.classic)
 
+    // RuStore push HTTP client (server -> vkpns.rustore.ru)
+    implementation(libs.ktor.client.core)
+    implementation(libs.ktor.client.cio)
+
     // Database
     implementation(libs.exposed.core)
     implementation(libs.exposed.dao)

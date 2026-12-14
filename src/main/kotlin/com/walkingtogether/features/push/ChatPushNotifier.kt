@@ -1,0 +1,121 @@
+package com.walkingtogether.features.push
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import org.slf4j.LoggerFactory
+
+/**
+ * Sends RuStore push notifications for freshly created chat messages.
+ *
+ * Recipients are the current route audience (owner + `walk_participants`) minus
+ * the sender. Each recipient's tokens are looked up at send time, so leaving the
+ * route or unregistering a device stops pushes without any cache invalidation.
+ * The sender's own devices are **not** notified, unlike the WebSocket fan-out.
+ *
+ * [dispatch] runs off the REST handler (`Dispatchers.IO` by default) and swallows
+ * every failure: chat storage and the HTTP response never depend on push.
+ * Delivery to different tokens runs concurrently; an invalid token returned by
+ * the provider is deleted from `push_tokens`.
+ */
+class ChatPushNotifier(
+    private val repository: PushTokenRepository,
+    private val pushSender: PushSender,
+    /** Owner + participants of a route, resolved on every dispatch. */
+    private val routeAudience: suspend (routeId: Long) -> Set<Long>,
+    /** Active route title, used as the notification body prefix. */
+    private val routeTitle: suspend (routeId: Long) -> String?,
+    /** Scope for fire-and-forget delivery; tests may inject a direct one. */
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+) {
+
+    private val log = LoggerFactory.getLogger(ChatPushNotifier::class.java)
+
+    /**
+     * Fire-and-forget push for one freshly stored message. Returns the [Job] so
+     * tests can await it; HTTP handlers ignore the return value.
+     */
+    fun dispatch(
+        routeId: Long,
+        senderId: Long,
+        senderName: String?,
+        message: String,
+    ): Job {
+        if (!pushSender.enabled) return Job()
+        return scope.launch {
+            try {
+                notify(routeId, senderId, senderName, message)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Push is best effort: the message is already stored and delivered
+                // over polling/WebSocket, so a failure here only gets logged.
+                log.warn("Chat push dispatch for route {} failed", routeId, e)
+            }
+        }
+    }
+
+    /** Delivery logic without fire-and-forget; public for direct tests. */
+    suspend fun notify(
+        routeId: Long,
+        senderId: Long,
+        senderName: String?,
+        message: String,
+    ) {
+        if (!pushSender.enabled) return
+
+        val recipients = routeAudience(routeId) - senderId
+        if (recipients.isEmpty()) return
+
+        val tokens = repository.tokensForUsers(recipients)
+            .filter { it.platform.equals(PUSH_PLATFORM, ignoreCase = true) }
+        if (tokens.isEmpty()) return
+
+        val title = PushText.title(senderName?.takeIf { it.isNotBlank() } ?: DEFAULT_TITLE)
+        val body = PushText.body(composeBody(routeTitle(routeId), message))
+
+        coroutineScope {
+            tokens
+                .map { record -> async { deliver(record, title, body) } }
+                .awaitAll()
+        }
+    }
+
+    private suspend fun deliver(record: PushTokenRecord, title: String, body: String) {
+        try {
+            when (val result = pushSender.send(record.token, title, body)) {
+                PushSendResult.Sent, PushSendResult.Disabled -> Unit
+                PushSendResult.InvalidToken -> {
+                    repository.removeTokenByToken(record.token)
+                    log.info("Removed invalid push token of user {}", record.userId)
+                }
+                is PushSendResult.Failed ->
+                    log.warn("Push to user {} failed (status={})", record.userId, result.status)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log.warn("Push to user {} failed", record.userId, e)
+        }
+    }
+
+    companion object {
+        const val PUSH_PLATFORM = "RUSTORE"
+        const val DEFAULT_TITLE = "Новое сообщение"
+
+        /**
+         * `<routeTitle>: <message>` when the route has a title, otherwise the bare
+         * message. The final body is sanitized/truncated by [PushText.body] (<= 500).
+         */
+        fun composeBody(routeTitle: String?, message: String): String {
+            val prefix = routeTitle?.trim().orEmpty()
+            return if (prefix.isEmpty()) message else "$prefix: $message"
+        }
+    }
+}
