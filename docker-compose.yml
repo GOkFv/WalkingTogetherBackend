@@ -37,9 +37,14 @@ services:
       # Optional: blank/absent disables RuStore Push.
       RUSTORE_PUSH_PROJECT_ID: ${RUSTORE_PUSH_PROJECT_ID:-}
       RUSTORE_PUSH_SERVICE_TOKEN: ${RUSTORE_PUSH_SERVICE_TOKEN:-}
+      # Uploaded media lives on a named volume; ./data/media resolves to /app/data/media.
+      MEDIA_ROOT: ${MEDIA_ROOT:-/app/data/media}
       PORT: "8080"
     ports:
       - "${PORT:-8080}:8080"
+    volumes:
+      - media_data:/app/data/media
 
 volumes:
   postgres_data:
+  media_data:

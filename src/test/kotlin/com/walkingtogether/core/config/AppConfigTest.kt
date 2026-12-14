@@ -112,4 +112,16 @@ class AppConfigTest {
         )
         assertFalse(blank.push.enabled)
     }
+
+    @Test
+    fun `media root defaults to data media and is overridden by MEDIA_ROOT`() {
+        val default = AppConfig.load(validEnv)
+        assertEquals("./data/media", default.media.root)
+
+        val overridden = AppConfig.load(validEnv + mapOf("MEDIA_ROOT" to " /srv/media "))
+        assertEquals("/srv/media", overridden.media.root)
+
+        val blank = AppConfig.load(validEnv + mapOf("MEDIA_ROOT" to "   "))
+        assertEquals("./data/media", blank.media.root)
+    }
 }

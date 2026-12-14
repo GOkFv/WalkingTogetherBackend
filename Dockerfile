@@ -21,7 +21,7 @@ WORKDIR /app
 RUN useradd --create-home --uid 10001 app
 
 COPY --from=build /app/build/libs/*-all.jar /app/app.jar
-RUN chown -R app:app /app
+RUN mkdir -p /app/data/media && chown -R app:app /app
 
 USER app
 

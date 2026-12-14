@@ -16,6 +16,9 @@ local.properties
 *.log
 hs_err_pid*
 
+# Local user media (default MEDIA_ROOT)
+data/
+
 ### STS ###
 .apt_generated
 .classpath

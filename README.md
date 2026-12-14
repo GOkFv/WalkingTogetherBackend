@@ -1,7 +1,7 @@
 # 🚶 Walking Together Backend
 
 > **AI/DSH:** контекст и правила — [`AGENTS.md`](AGENTS.md), общий контекст — [`../AGENTS.md`](../AGENTS.md).
-> Актуальное состояние: Flyway V1/V2/V3/V4, env-конфиг, `/health`, `/api/v1/routes` (+ участники, инвайты, чат polling + WebSocket по маршруту и по всем маршрутам пользователя, read-статусы чата), `/api/v1/walks` (+ правка title, soft delete, чтение трека), RuStore Push для сообщений чата (FCM не используется), 215 тестов.
+> Актуальное состояние: Flyway V1/V2/V3/V4/V5, env-конфиг, `/health`, `/api/v1/routes` (+ участники, инвайты, чат polling + WebSocket по маршруту и по всем маршрутам пользователя, read-статусы чата), `/api/v1/walks` (+ правка title, soft delete, чтение трека), медиа пользователя `/api/v1/media` (фото/видео на диске, Flyway V5), RuStore Push для сообщений чата (FCM не используется), 233 теста.
 
 Backend-сервер для мобильного приложения **Walking Together** — платформы для совместных прогулок, создания маршрутов и поиска спутников.
 
@@ -38,6 +38,7 @@ Kotlin 2.3 · Ktor 3.4 · Exposed 0.49 · PostgreSQL 16 · HikariCP · Flyway ·
 | `PORT` | нет | `8080` | HTTP-порт (`application.conf`: `port = ${?PORT}`) |
 | `RUSTORE_PUSH_PROJECT_ID` | нет | — (пусто) | Project id RuStore Push; пусто → push выключен |
 | `RUSTORE_PUSH_SERVICE_TOKEN` | нет | — (пусто) | Service token RuStore Push (секрет, не логируется); пусто → push выключен |
+| `MEDIA_ROOT` | нет | `./data/media` | Каталог файлов медиа (фото/видео) на диске; создаётся при первой загрузке |
 
 Если `JWT_SECRET` или `DB_PASSWORD` не заданы (или `JWT_SECRET` короче 32 символов), приложение **падает на старте** с понятным сообщением — без «тихих» дефолтных секретов.
 
@@ -85,6 +86,7 @@ Flyway.configure()
 | `V2__domain.sql` | доводит существующую `users` (rename `password`→`password_hash`, `id`→BIGINT, недостающие колонки) и создаёт `routes`, `route_points`, `walks`, `walk_participants`, `walk_track_points`, `chat_messages`, `notifications`, `invites` + индексы/триггеры |
 | `V3__push_tokens.sql` | `push_tokens`: `user_id → users(id) ON DELETE CASCADE`, `token TEXT UNIQUE`, `platform` (по умолчанию `RUSTORE`), `created_at`/`updated_at`, индекс по `user_id` |
 | `V4__chat_reads.sql` | `chat_reads`: `user_id`/`route_id` → `users`/`routes` (`ON DELETE CASCADE`), `last_read_id BIGINT NOT NULL DEFAULT 0`, `updated_at`, `PRIMARY KEY (user_id, route_id)`, индекс по `route_id` |
+| `V5__user_media.sql` | `user_media`: медиа пользователя (`user_id` → `users` `ON DELETE CASCADE`, `route_id`/`walk_id` → `routes`/`walks` `ON DELETE SET NULL`, `kind` `PHOTO`/`VIDEO` + CHECK, `storage_path TEXT`, `mime_type`, `size_bytes`, `latitude`/`longitude`, `created_at`, `deleted_at`), индексы по `user_id`, `route_id`, `walk_id` |
 
 Особенности:
 
@@ -96,7 +98,7 @@ Flyway.configure()
 
 ```sql
 DROP TABLE IF EXISTS
-  push_tokens, chat_reads, walk_track_points, walk_participants, chat_messages, notifications,
+  user_media, push_tokens, chat_reads, walk_track_points, walk_participants, chat_messages, notifications,
   invites, route_points, walks, routes, users, flyway_schema_history
 CASCADE;
 DROP FUNCTION IF EXISTS set_updated_at() CASCADE;
@@ -164,10 +166,11 @@ com.walkingtogether
 ├── features/push               # /api/v1/push/tokens, RuStorePushSender, ChatPushNotifier
 ├── features/invites            # /api/v1/routes/{id}/invites + /invites/{code}[/accept]
 ├── features/walks              # /api/v1/walks: история, PATCH/DELETE, track-points:batch и GET track-points
+├── features/media              # /api/v1/media: загрузка/list/скачивание/soft delete фото и видео (файлы на диске)
 ├── plugins                     # Security, Serialization, StatusPages, HttpPlugins, Routing
 └── resources
     ├── application.conf
-    └── db/migration/V1__init_users.sql, V2__domain.sql, V3__push_tokens.sql, V4__chat_reads.sql
+    └── db/migration/V1__init_users.sql, V2__domain.sql, V3__push_tokens.sql, V4__chat_reads.sql, V5__user_media.sql
 ```
 
 ---
@@ -258,6 +261,10 @@ Header: `Authorization: Bearer JWT_TOKEN`
 | PATCH | `/api/v1/walks/{id}/finish` | завершить прогулку |
 | POST | `/api/v1/walks/{id}/track-points:batch` | батч GPS-точек (≤500, дедуп) |
 | GET | `/api/v1/walks/{id}/track-points` | точки трека прогулки для истории (владелец) |
+| POST | `/api/v1/media` | загрузить фото/видео (multipart; только владелец маршрута/прогулки) |
+| GET | `/api/v1/media` | свои медиа (`routeId`, `walkId` — фильтры) |
+| GET | `/api/v1/media/{id}/content` | содержимое файла (только владелец) |
+| DELETE | `/api/v1/media/{id}` | soft delete медиа + удалить файл (только владелец) |
 
 Чужой ресурс → `403`, отсутствующий → `404`, невалидные поля → `400` JSON.
 
@@ -411,6 +418,37 @@ Ktor CIO не доверял сертификату `vkpns.rustore.ru`.
 * Повторный accept не увеличивает `uses`; инкремент и вставка в `walk_participants` идут в одной транзакции.
 * Чужой маршрут → `403`, отсутствующий/удалённый → `404`, конфликты → `409 invite_expired` / `invite_exhausted` / `route_full`.
 
+Медиа пользователя (JWT; Flyway V5 `user_media`; файлы — на диске в `MEDIA_ROOT`):
+
+```text
+POST /api/v1/media   multipart/form-data:
+  file      (обязателен)  — бинарное содержимое фото/видео
+  kind      ?             — PHOTO | VIDEO; если нет — определяется по MIME файла
+  routeId   ?             — привязка к маршруту (маршрут должен принадлежать пользователю)
+  walkId    ?             — привязка к прогулке (прогулка должна принадлежать пользователю)
+  latitude  ?             — вместе с longitude, [-90..90]
+  longitude ?             — вместе с latitude, [-180..180]
+-> 201 MediaDto
+
+{"id":1,"kind":"PHOTO","routeId":10,"walkId":null,"url":"/api/v1/media/1/content",
+ "mimeType":"image/jpeg","sizeBytes":12345,"latitude":55.75,"longitude":37.61,
+ "createdAt":"2026-05-01T09:00:00Z"}
+
+GET /api/v1/media?routeId=10&walkId=5 -> 200 {"items":[MediaDto, ...]}  // только свои, новые первыми
+GET /api/v1/media/{id}/content        -> 200 файл (Content-Type, Content-Disposition: inline)
+DELETE /api/v1/media/{id}             -> 204
+```
+
+* Имя таблицы — **`user_media`** (не `media`). Бинарь в БД не хранится: `storage_path` — относительный путь `{userId}/{uuid}.{ext}` от `MEDIA_ROOT` (по умолчанию `./data/media`), поэтому корень можно перенести без переписывания строк. Каталоги создаются при первой загрузке (лениво).
+* Имя файла генерируется сервером (`UUID`), расширение — из whitelist MIME (иначе `bin`), исходное имя файла клиента игнорируется. На чтении/удалении путь нормализуется и проверяется, что он остаётся внутри `MEDIA_ROOT` — path traversal невозможен.
+* Доступ: загрузка с `routeId`/`walkId` разрешена только владельцу соответствующего маршрута/прогулки (участники маршрута — нет). Существующий чужой ресурс → `403`, отсутствующий/удалённый → `404`. Список, содержимое и удаление — только владелец медиа (чужое → `403`, нет/удалено → `404`).
+* Типы: `kind` (без учёта регистра) `PHOTO`/`VIDEO`; без `kind` — `image/*` → `PHOTO`, `video/*` → `VIDEO`. Принимается whitelist фото (`image/jpeg`, `image/jpg`, `image/png`, `image/webp`, `image/gif`, `image/heic`, `image/heif`, `image/avif`, `image/bmp`, `image/tiff`) и видео (`video/mp4`, `video/quicktime`, `video/webm`, `video/3gpp`, `video/3gpp2`, `video/x-matroska`, `video/mpeg`, `video/x-msvideo`, `video/x-m4v`); с явным `kind` допускается `application/octet-stream`. Остальные типы (включая `image/svg+xml`) → `400 validation_error`. MIME из part-заголовка `Content-Type`.
+* Лимиты: фото ≤ **25 МиБ** (25*1024*1024), видео ≤ **200 МиБ** (200*1024*1024). Сначала ранний `413` по `Content-Length`, если он больше max-лимита + 64 КиБ (запас на multipart-обрамление), затем точный подсчёт байт при потоковой записи файла. Поле `kind` может прийти после `file`: пока тип не известен, поток ограничивается большим лимитом, после разбора полей применяется лимит конкретного `kind`. Файл не буферизуется целиком в памяти; при любой ошибке временный/перемещённый файл и строка не остаются. Пустой файл → `400`, превышение → `413 payload_too_large`.
+* `GET .../content`: `Content-Type` = сохранённый MIME (или `application/octet-stream`), `Content-Disposition: inline; filename="media-{id}.{ext}"`. Если строки нет/удалена или файл отсутствует на диске → `404`.
+* `DELETE`: soft delete строки (`deleted_at = now()`) **и** удаление файла с диска. Повторное удаление/неизвестный id → `404`. Если файл уже отсутствует — строка всё равно soft-delete; ошибка удаления файла логируется только по `id` (без пути и содержимого).
+* Список: только `deleted_at IS NULL`, сортировка `id DESC`; пагинации нет (MVP). Поля `routeId`/`walkId`/`latitude`/`longitude`/`mimeType` отсутствуют в JSON, если `NULL`. Удаление маршрута/прогулки обнуляет связь (`ON DELETE SET NULL`), само медиа остаётся у владельца.
+* Технические ограничения: нет транскодирования/миниатюр; при удалении пользователя строки удаляются каскадом, но файлы на диске автоматически не чистятся (нужен фоновый GC); несколько инстансов должны использовать общий `MEDIA_ROOT` (или объектное хранилище).
+
 ### Коды ошибок
 
 | HTTP | `error` | Когда |
@@ -423,6 +461,7 @@ Ktor CIO не доверял сертификату `vkpns.rustore.ru`.
 | 409 | `invite_expired` | срок действия инвайта истёк |
 | 409 | `invite_exhausted` | исчерпан лимит использований инвайта (`uses >= maxUses`) |
 | 409 | `client_id_conflict` | `clientId` уже занят другим сообщением/отправителем/маршрутом |
+| 413 | `payload_too_large` | медиа больше лимита (фото 25 МиБ / видео 200 МиБ) |
 | 500 | `internal_error` | внутренняя ошибка (стектрейс не отдаётся, пишется в лог) |
 
 ---
@@ -433,7 +472,7 @@ Ktor CIO не доверял сертификату `vkpns.rustore.ru`.
 ./gradlew test
 ```
 
-Тесты не требуют БД (215 тестов): `PasswordHasher`, `JwtService` (генерация/валидация/истёкший токен/чужой секрет), `AppConfig` (fail-fast, push выключен по умолчанию), `AuthValidation`, `AuthService` на in-memory репозитории и Ktor-тесты API (`/health`, `/auth/*`, `/api/v1/routes`, `/api/v1/walks`, участники маршрута, инвайты, чат маршрута, push-токены) через `testApplication`. WebSocket покрыт юнит-тестами `ChatHub` (fan-out по маршруту и по user-сессиям, отсутствие дублей, stranger, актуальная аудитория без кэша, удаление мёртвых сессий, JSON-формат), `ChatWebSocketAuth` (header/query/token-ошибки), `ChatService.ensureAccess` и интеграционными тестами с `ktor-client-websockets` (broadcast по маршруту и по всем маршрутам пользователя, отсутствие дубля при replay, deleted, отказы). Push покрыт тестами токенов (upsert/переназначение/удаление/валидация/401), `RuStorePushSender` (точный payload/URL/Bearer, disabled no-op, `404`/`NOT_FOUND`, `401/403/429/5xx`, сетевые исключения, санитайз длины), `ChatPushNotifier` (аудитория без отправителя, префикс маршрута, удаление невалидного токена, изоляция ошибок) и интеграцией «сообщение чата → push» (replay/delete не шлют). Новые сценарии: PATCH/DELETE прогулки (trim/no-op/очистка title, валидация 121 символа, 403/404, soft delete и исчезновение из истории), `GET /walks/{id}/track-points` (порядок по `seq`, `recordedAt`/`accuracy`, пустой трек, owner-only), а также unread/read чата (свои/удалённые/чужие сообщения, сумма по маршрутам, выход из маршрута и удаление маршрута, идемпотентность и монотонность курсора, 400/403/404/401). In-memory репозитории повторяют семантику БД: unique-ключи, soft delete и пересчёт `currentParticipants` при join/leave.
+Тесты не требуют БД (233 теста): `PasswordHasher`, `JwtService` (генерация/валидация/истёкший токен/чужой секрет), `AppConfig` (fail-fast, push выключен по умолчанию, `MEDIA_ROOT`), `AuthValidation`, `AuthService` на in-memory репозитории и Ktor-тесты API (`/health`, `/auth/*`, `/api/v1/routes`, `/api/v1/walks`, участники маршрута, инвайты, чат маршрута, push-токены, медиа) через `testApplication`. WebSocket покрыт юнит-тестами `ChatHub` (fan-out по маршруту и по user-сессиям, отсутствие дублей, stranger, актуальная аудитория без кэша, удаление мёртвых сессий, JSON-формат), `ChatWebSocketAuth` (header/query/token-ошибки), `ChatService.ensureAccess` и интеграционными тестами с `ktor-client-websockets` (broadcast по маршруту и по всем маршрутам пользователя, отсутствие дубля при replay, deleted, отказы). Push покрыт тестами токенов (upsert/переназначение/удаление/валидация/401), `RuStorePushSender` (точный payload/URL/Bearer, disabled no-op, `404`/`NOT_FOUND`, `401/403/429/5xx`, сетевые исключения, санитайз длины), `ChatPushNotifier` (аудитория без отправителя, префикс маршрута, удаление невалидного токена, изоляция ошибок) и интеграцией «сообщение чата → push» (replay/delete не шлют). Новые сценарии: PATCH/DELETE прогулки (trim/no-op/очистка title, валидация 121 символа, 403/404, soft delete и исчезновение из истории), `GET /walks/{id}/track-points` (порядок по `seq`, `recordedAt`/`accuracy`, пустой трек, owner-only), а также unread/read чата (свои/удалённые/чужие сообщения, сумма по маршрутам, выход из маршрута и удаление маршрута, идемпотентность и монотонность курсора, 400/403/404/401). Медиа покрыто in-memory репозиторием и temp-каталогом: загрузка фото/видео (определение `kind` по MIME, явный `kind`, generic MIME), привязка к своим/чужим/несуществующим маршруту и прогулке, список с фильтрами и изоляцией пользователей, скачивание (Content-Type/`inline`, owner-only, отсутствующий файл), soft delete + удаление файла, лимиты по видам (включая `kind` после `file`), ранний `413` по `Content-Length`, валидация координат/полей/пустого файла, защита путей в `MediaStorage`. In-memory репозитории повторяют семантику БД: unique-ключи, soft delete и пересчёт `currentParticipants` при join/leave.
 
 Полная сборка: `./gradlew build`.
 
@@ -448,6 +487,7 @@ Ktor CIO не доверял сертификату `vkpns.rustore.ru`.
 * Дубликат email → `409`, а не `400`, что не даёт клиенту путать конфликт с валидацией.
 * Логи запросов — без заголовков/query-строк, секреты не логируются (включая `RUSTORE_PUSH_SERVICE_TOKEN` и push-токены).
 * Push-токены: `GET/DELETE /api/v1/push/tokens` работают только со своими строками; токен передаётся в теле, а не в URL.
+* Медиа: файлы отдаются только владельцу; имена генерируются сервером (UUID), исходное имя клиента не используется, путь проверяется на выход за `MEDIA_ROOT`; MIME — whitelist; размер ограничен при потоковой записи; содержимое файлов и пути не логируются (в логах только `id`).
 * CORS настроен (для Android не нужен, для web-клиентов — да); перед публичным деплоем ограничьте `anyHost()`.
 * Скомпрометированные ранее значения (JWT-секрет, пароль БД из истории git) считаются недействительными — их нужно ротировать и вычистить из истории (`git filter-repo`).
 
@@ -468,6 +508,7 @@ Ktor CIO не доверял сертификату `vkpns.rustore.ru`.
 * [x] WebSocket-лента чата: JWT в header/`?token=`, broadcast новых сообщений и удалений (по маршруту и по всем маршрутам пользователя)
 * [x] RuStore Push для новых сообщений чата (токены устройств, FCM не используется)
 * [x] История прогулок для pull-клиента: PATCH title, soft delete, `GET /walks/{id}/track-points`
+* [x] Медиа пользователя: загрузка фото/видео (multipart), список, owner-only скачивание, soft delete (Flyway V5 `user_media`, файлы в `MEDIA_ROOT`)
 * [ ] Уведомления
 * [ ] Rate limiting на `/auth/*`
 

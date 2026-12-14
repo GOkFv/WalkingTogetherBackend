@@ -11,6 +11,9 @@ import com.walkingtogether.features.chat.ChatService
 import com.walkingtogether.features.chat.ExposedChatRepository
 import com.walkingtogether.features.invites.ExposedInviteRepository
 import com.walkingtogether.features.invites.InviteService
+import com.walkingtogether.features.media.ExposedMediaRepository
+import com.walkingtogether.features.media.MediaService
+import com.walkingtogether.features.media.MediaStorage
 import com.walkingtogether.features.participants.ExposedParticipantRepository
 import com.walkingtogether.features.participants.ParticipantService
 import com.walkingtogether.features.push.ChatPushNotifier
@@ -70,10 +73,18 @@ fun Application.module() {
         hasher = PasswordHasher(),
     )
 
+    val mediaService = MediaService(
+        repository = ExposedMediaRepository(),
+        storage = MediaStorage(rootPath = config.media.root),
+        routeRepository = ExposedRouteRepository(),
+        walkRepository = ExposedWalkRepository(),
+    )
+
     configureHttp(
         authService,
         healthCheck = DatabaseFactory::ping,
         pushSender = pushSender,
+        mediaService = mediaService,
     )
 }
 
@@ -105,6 +116,12 @@ fun Application.configureHttp(
         routeTitle = chatService::routeTitle,
         isUserOnline = { chatHub.isUserOnline(it) },
     ),
+    mediaService: MediaService = MediaService(
+        repository = ExposedMediaRepository(),
+        storage = MediaStorage(rootPath = AppConfig.DEFAULT_MEDIA_ROOT),
+        routeRepository = ExposedRouteRepository(),
+        walkRepository = ExposedWalkRepository(),
+    ),
 ) {
     configureSerialization()
     configureHttpPlugins()
@@ -121,5 +138,6 @@ fun Application.configureHttp(
         chatHub,
         pushTokenService = pushTokenService,
         chatPushNotifier = chatPushNotifier,
+        mediaService = mediaService,
     )
 }

@@ -12,6 +12,9 @@ import com.walkingtogether.features.chat.InMemoryChatRepository
 import com.walkingtogether.features.invites.InMemoryInviteRepository
 import com.walkingtogether.features.invites.InviteRepository
 import com.walkingtogether.features.invites.InviteService
+import com.walkingtogether.features.media.InMemoryMediaRepository
+import com.walkingtogether.features.media.MediaService
+import com.walkingtogether.features.media.MediaStorage
 import com.walkingtogether.features.participants.InMemoryParticipantRepository
 import com.walkingtogether.features.participants.ParticipantRepository
 import com.walkingtogether.features.participants.ParticipantService
@@ -37,9 +40,25 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
+import java.nio.file.Files
+import java.nio.file.Path
 
 /** Shared Ktor test-host wiring for the domain API (no database, no real secrets). */
 private const val TEST_JWT_SECRET = "domain-test-secret-0123456789-abcdef"
+
+/** One shared temp root for media services of tests that do not exercise media. */
+private val defaultMediaRoot: Path by lazy { Files.createTempDirectory("wt-media-tests-") }
+
+private fun defaultMediaService(
+    routeRepository: RouteRepository,
+    walkRepository: WalkRepository,
+): MediaService = MediaService(
+    repository = InMemoryMediaRepository(),
+    storage = MediaStorage(defaultMediaRoot.toString()),
+    routeRepository = routeRepository,
+    walkRepository = walkRepository,
+    ioDispatcher = Dispatchers.Unconfined,
+)
 
 fun domainJwtService(): JwtService = JwtService(
     secret = TEST_JWT_SECRET,
@@ -60,6 +79,9 @@ fun ApplicationTestBuilder.installDomainApp(
     // Push is disabled by default in tests; push/chat-push suites inject their own.
     pushTokenRepository: PushTokenRepository = InMemoryPushTokenRepository(),
     pushSender: PushSender = NoopPushSender(),
+    // Media defaults to an in-memory repository + shared temp root; media tests
+    // inject their own service with a dedicated temp dir and small limits.
+    mediaService: MediaService = defaultMediaService(routeRepository, walkRepository),
 ) {
     application {
         configureHttp(
@@ -78,6 +100,7 @@ fun ApplicationTestBuilder.installDomainApp(
             chatHub = chatHub,
             pushTokenRepository = pushTokenRepository,
             pushSender = pushSender,
+            mediaService = mediaService,
         )
     }
 }

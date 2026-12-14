@@ -12,6 +12,10 @@ import com.walkingtogether.features.chat.chatWebSocketRoutes
 import com.walkingtogether.features.invites.ExposedInviteRepository
 import com.walkingtogether.features.invites.InviteService
 import com.walkingtogether.features.invites.inviteRoutes
+import com.walkingtogether.features.media.ExposedMediaRepository
+import com.walkingtogether.features.media.MediaService
+import com.walkingtogether.features.media.MediaStorage
+import com.walkingtogether.features.media.mediaRoutes
 import com.walkingtogether.features.participants.ExposedParticipantRepository
 import com.walkingtogether.features.participants.ParticipantService
 import com.walkingtogether.features.participants.participantRoutes
@@ -26,6 +30,7 @@ import com.walkingtogether.features.routes.routeRoutes
 import com.walkingtogether.features.walks.ExposedWalkRepository
 import com.walkingtogether.features.walks.WalkService
 import com.walkingtogether.features.walks.walkRoutes
+import com.walkingtogether.core.config.AppConfig
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.application.call
@@ -56,6 +61,12 @@ fun Application.configureRouting(
         routeAudience = chatService::routeAudience,
         routeTitle = chatService::routeTitle,
     ),
+    mediaService: MediaService = MediaService(
+        repository = ExposedMediaRepository(),
+        storage = MediaStorage(rootPath = AppConfig.DEFAULT_MEDIA_ROOT),
+        routeRepository = ExposedRouteRepository(),
+        walkRepository = ExposedWalkRepository(),
+    ),
 ) {
     routing {
         get("/health") {
@@ -83,6 +94,7 @@ fun Application.configureRouting(
                 inviteRoutes(inviteService)
                 chatRoutes(chatService, chatHub, chatPushNotifier)
                 pushRoutes(pushTokenService)
+                mediaRoutes(mediaService)
             }
 
             // Registered outside `authenticate("auth-jwt")`: the handshake also

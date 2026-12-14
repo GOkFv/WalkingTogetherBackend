@@ -30,6 +30,11 @@ data class PushSettings(
     val enabled: Boolean get() = projectId.isNotBlank() && serviceToken.isNotBlank()
 }
 
+/** Local disk storage for user media. Only the root is configurable; size limits are code constants. */
+data class MediaSettings(
+    val root: String,
+)
+
 /**
  * Application configuration read exclusively from environment variables.
  *
@@ -46,10 +51,12 @@ data class PushSettings(
  *  - `PORT`              = 8080 (also applied by application.conf)
  *  - `RUSTORE_PUSH_PROJECT_ID`    — blank/unset = RuStore push disabled
  *  - `RUSTORE_PUSH_SERVICE_TOKEN` — blank/unset = RuStore push disabled
+ *  - `MEDIA_ROOT`        = ./data/media — directory for uploaded photos/videos
  */
 object AppConfig {
 
     const val MIN_JWT_SECRET_LENGTH = 32
+    const val DEFAULT_MEDIA_ROOT = "./data/media"
 
     private const val DEFAULT_DB_URL = "jdbc:postgresql://127.0.0.1:5432/walking_db"
     private const val DEFAULT_DB_USER = "walking"
@@ -63,6 +70,7 @@ object AppConfig {
         val jwt: JwtSettings,
         val port: Int,
         val push: PushSettings,
+        val media: MediaSettings,
     )
 
     fun load(env: Map<String, String> = System.getenv()): Config {
@@ -110,6 +118,9 @@ object AppConfig {
             push = PushSettings(
                 projectId = env["RUSTORE_PUSH_PROJECT_ID"]?.trim().orEmpty(),
                 serviceToken = env["RUSTORE_PUSH_SERVICE_TOKEN"]?.trim().orEmpty(),
+            ),
+            media = MediaSettings(
+                root = env["MEDIA_ROOT"]?.trim()?.takeIf { it.isNotEmpty() } ?: DEFAULT_MEDIA_ROOT,
             ),
         )
     }

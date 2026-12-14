@@ -45,3 +45,9 @@ class ConflictException(
     message: String,
     errorCode: String = "conflict",
 ) : ApiException(HttpStatusCode.Conflict, errorCode, message)
+
+/** 413 — uploaded media exceeds the configured per-kind size limit. */
+class PayloadTooLargeException(
+    message: String = "Uploaded content is too large",
+    errorCode: String = "payload_too_large",
+) : ApiException(HttpStatusCode.PayloadTooLarge, errorCode, message)
