@@ -33,6 +33,11 @@ class ChatPushNotifier(
     private val routeTitle: suspend (routeId: Long) -> String?,
     /** Scope for fire-and-forget delivery; tests may inject a direct one. */
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    /**
+     * Users with a live user-level WebSocket already receive the message and
+     * a local notification, so push is skipped for them to avoid duplicates.
+     */
+    private val isUserOnline: (Long) -> Boolean = { false },
 ) {
 
     private val log = LoggerFactory.getLogger(ChatPushNotifier::class.java)
@@ -70,7 +75,8 @@ class ChatPushNotifier(
     ) {
         if (!pushSender.enabled) return
 
-        val recipients = routeAudience(routeId) - senderId
+        val recipients = (routeAudience(routeId) - senderId)
+            .filterNot(isUserOnline)
         if (recipients.isEmpty()) return
 
         val tokens = repository.tokensForUsers(recipients)

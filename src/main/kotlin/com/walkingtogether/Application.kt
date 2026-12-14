@@ -103,6 +103,7 @@ fun Application.configureHttp(
         pushSender = pushSender,
         routeAudience = chatService::routeAudience,
         routeTitle = chatService::routeTitle,
+        isUserOnline = { chatHub.isUserOnline(it) },
     ),
 ) {
     configureSerialization()

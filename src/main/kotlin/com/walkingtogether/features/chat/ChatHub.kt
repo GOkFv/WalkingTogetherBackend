@@ -113,6 +113,9 @@ class ChatHub(
     /** Number of live user-level sessions of [userId] (tests/metrics). */
     fun userSessionCount(userId: Long): Int = userSessions[userId]?.size ?: 0
 
+    /** True while the user has at least one live user-level WebSocket. */
+    fun isUserOnline(userId: Long): Boolean = userSessionCount(userId) > 0
+
     /** True when [session] follows [userId] across all their routes (tests). */
     fun isUserRegistered(userId: Long, session: DefaultWebSocketServerSession): Boolean =
         userSessions[userId]?.contains(session) == true
