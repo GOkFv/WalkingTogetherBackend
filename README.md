@@ -348,8 +348,12 @@ POST https://vkpns.rustore.ru/v1/projects/{projectId}/messages:send
 Authorization: Bearer {RUSTORE_PUSH_SERVICE_TOKEN}
 Content-Type: application/json
 
-{"message":{"token":"...","notification":{"title":"<sender>","body":"<text>"},"android":{"ttl":"604800s","notification":{"channel_id":"chat_messages"}}}}
+{"message":{"token":"...","notification":{"title":"<sender>","body":"<text>"},"android":{"ttl":"604800s","notification":{"channel_id":"chat_messages","click_action":"walktogether://chat/{routeId}?title=...","click_action_type":1}}}}
 ```
+
+`click_action` открывает конкретный чат (deep link). TLS-клиент использует системный
+trust store + HARICA TLS RSA Root CA 2021 (`resources/push/harica-root.pem`):
+Ktor CIO не доверял сертификату `vkpns.rustore.ru`.
 
 * `404` или тело с `NOT_FOUND` → невалидный токен удаляется из `push_tokens`. `401/403/429/5xx` и сетевые ошибки → только лог, токен и чат не затрагиваются.
 * **Ограничение:** FCM не используется — push получает только приложение **RuStore**, установленное на устройстве (у кого нет RuStore/токена — получат сообщение через polling/WebSocket). Доставка best-effort, без очереди и ретраев: если процесс завершится между `201` и отправкой, push может потеряться, но сообщение останется в БД и чате.

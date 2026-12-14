@@ -30,6 +30,14 @@ interface PushSender {
     val enabled: Boolean
 
     suspend fun send(token: String, title: String, body: String): PushSendResult
+
+    /** Optional deep link opened by the notification tap. */
+    suspend fun send(
+        token: String,
+        title: String,
+        body: String,
+        clickAction: String?,
+    ): PushSendResult = send(token, title, body)
 }
 
 /** Disabled sender used by default/test wiring: every send is a no-op. */

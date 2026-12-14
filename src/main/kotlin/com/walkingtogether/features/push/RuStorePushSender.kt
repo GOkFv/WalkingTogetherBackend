@@ -1,17 +1,9 @@
 package com.walkingtogether.features.push
 
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.cio.CIO
-import io.ktor.client.plugins.HttpTimeout
-import io.ktor.client.request.header
-import io.ktor.client.request.post
-import io.ktor.client.request.setBody
-import io.ktor.client.statement.bodyAsText
-import io.ktor.http.ContentType
-import io.ktor.http.HttpHeaders
-import io.ktor.http.content.TextContent
-import io.ktor.http.encodeURLPathPart
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import io.ktor.http.encodeURLPathPart
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.json.Json
@@ -19,6 +11,11 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.slf4j.LoggerFactory
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.time.Duration
 
 /** Low-level push HTTP request: URL + bearer token + already serialized JSON body. */
 data class PushHttpRequest(
@@ -38,35 +35,35 @@ fun interface PushHttpClient {
     suspend fun post(request: PushHttpRequest): PushHttpResponse
 }
 
-/** Default Ktor CIO transport. The engine is created lazily on the first request. */
+/**
+ * Default transport on the JDK HttpClient (system trust store). Ktor CIO failed
+ * TLS validation for vkpns.rustore.ru with SunCertPathBuilderException.
+ */
 class KtorPushHttpClient : PushHttpClient, AutoCloseable {
 
-    private val clientLazy = lazy {
-        HttpClient(CIO) {
-            expectSuccess = false
-            install(HttpTimeout) {
-                connectTimeoutMillis = 5_000
-                requestTimeoutMillis = 10_000
-                socketTimeoutMillis = 10_000
-            }
-        }
-    }
-    private val client by clientLazy
-
-    override suspend fun post(request: PushHttpRequest): PushHttpResponse {
-        val response = client.post(request.url) {
-            header(HttpHeaders.Authorization, "Bearer ${request.serviceToken}")
-            setBody(TextContent(request.body, ContentType.Application.Json))
-        }
-        return PushHttpResponse(
-            status = response.status.value,
-            body = response.bodyAsText(),
-        )
+    private val client by lazy {
+        HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(5))
+            .sslContext(PushTls.sslContext())
+            .build()
     }
 
-    override fun close() {
-        if (clientLazy.isInitialized()) clientLazy.value.close()
-    }
+    override suspend fun post(request: PushHttpRequest): PushHttpResponse =
+        withContext(Dispatchers.IO) {
+            val httpRequest = HttpRequest.newBuilder(URI.create(request.url))
+                .timeout(Duration.ofSeconds(10))
+                .header("Authorization", "Bearer ${request.serviceToken}")
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(request.body, Charsets.UTF_8))
+                .build()
+            val response = client.send(httpRequest, HttpResponse.BodyHandlers.ofString())
+            PushHttpResponse(
+                status = response.statusCode(),
+                body = response.body().orEmpty(),
+            )
+        }
+
+    override fun close() = Unit
 }
 
 /**
@@ -94,7 +91,10 @@ class RuStorePushSender(
     private val projectId: String,
     private val serviceToken: String,
     private val httpClient: PushHttpClient = KtorPushHttpClient(),
-    private val json: Json = Json { encodeDefaults = true },
+    private val json: Json = Json {
+        encodeDefaults = true
+        explicitNulls = false
+    },
 ) : PushSender, AutoCloseable {
 
     private val log = LoggerFactory.getLogger(RuStorePushSender::class.java)
@@ -102,7 +102,15 @@ class RuStorePushSender(
     override val enabled: Boolean =
         projectId.isNotBlank() && serviceToken.isNotBlank()
 
-    override suspend fun send(token: String, title: String, body: String): PushSendResult {
+    override suspend fun send(token: String, title: String, body: String): PushSendResult =
+        send(token, title, body, null)
+
+    override suspend fun send(
+        token: String,
+        title: String,
+        body: String,
+        clickAction: String?,
+    ): PushSendResult {
         if (!enabled) return PushSendResult.Disabled
 
         val payload = RuStoreSendRequest(
@@ -114,7 +122,11 @@ class RuStorePushSender(
                 ),
                 android = RuStoreAndroid(
                     ttl = TTL,
-                    notification = RuStoreAndroidNotification(channelId = CHANNEL_ID),
+                    notification = RuStoreAndroidNotification(
+                        channelId = CHANNEL_ID,
+                        clickAction = clickAction,
+                        clickActionType = clickAction?.let { 1 },
+                    ),
                 ),
             ),
         )
@@ -194,6 +206,8 @@ class RuStorePushSender(
     @Serializable
     private data class RuStoreAndroidNotification(
         @SerialName("channel_id") val channelId: String,
+        @SerialName("click_action") val clickAction: String? = null,
+        @SerialName("click_action_type") val clickActionType: Int? = null,
     )
 
     private companion object {

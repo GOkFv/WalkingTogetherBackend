@@ -10,6 +10,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import org.slf4j.LoggerFactory
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 
 /**
  * Sends RuStore push notifications for freshly created chat messages.
@@ -83,19 +85,26 @@ class ChatPushNotifier(
             .filter { it.platform.equals(PUSH_PLATFORM, ignoreCase = true) }
         if (tokens.isEmpty()) return
 
+        val routeTitle = routeTitle(routeId)
         val title = PushText.title(senderName?.takeIf { it.isNotBlank() } ?: DEFAULT_TITLE)
-        val body = PushText.body(composeBody(routeTitle(routeId), message))
+        val body = PushText.body(composeBody(routeTitle, message))
+        val clickAction = chatDeepLink(routeId, routeTitle)
 
         coroutineScope {
             tokens
-                .map { record -> async { deliver(record, title, body) } }
+                .map { record -> async { deliver(record, title, body, clickAction) } }
                 .awaitAll()
         }
     }
 
-    private suspend fun deliver(record: PushTokenRecord, title: String, body: String) {
+    private suspend fun deliver(
+        record: PushTokenRecord,
+        title: String,
+        body: String,
+        clickAction: String,
+    ) {
         try {
-            when (val result = pushSender.send(record.token, title, body)) {
+            when (val result = pushSender.send(record.token, title, body, clickAction)) {
                 PushSendResult.Sent, PushSendResult.Disabled -> Unit
                 PushSendResult.InvalidToken -> {
                     repository.removeTokenByToken(record.token)
@@ -122,6 +131,15 @@ class ChatPushNotifier(
         fun composeBody(routeTitle: String?, message: String): String {
             val prefix = routeTitle?.trim().orEmpty()
             return if (prefix.isEmpty()) message else "$prefix: $message"
+        }
+
+        /** Deep link handled by MainActivity: `walktogether://chat/{serverRouteId}?title=...`. */
+        fun chatDeepLink(routeId: Long, routeTitle: String?): String {
+            val encoded = URLEncoder.encode(
+                routeTitle?.trim().orEmpty(),
+                StandardCharsets.UTF_8.name()
+            )
+            return "walktogether://chat/$routeId?title=$encoded"
         }
     }
 }
