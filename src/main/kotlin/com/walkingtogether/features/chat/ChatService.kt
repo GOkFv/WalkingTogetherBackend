@@ -101,6 +101,14 @@ class ChatService(
     suspend fun ensureAccess(userId: Long, routeId: Long): ChatRouteAccess.Allowed =
         withContext(ioDispatcher) { requireAccess(routeId, userId) }
 
+    /**
+     * Owner + participant ids of [routeId], used by [ChatHub] to route user-level
+     * WebSocket events. Resolved per broadcast (not cached), on the IO dispatcher
+     * because the repository performs blocking JDBC calls.
+     */
+    suspend fun routeAudience(routeId: Long): Set<Long> =
+        withContext(ioDispatcher) { repository.routeAudience(routeId) }
+
     private suspend fun requireAccess(routeId: Long, userId: Long): ChatRouteAccess.Allowed =
         when (val access = repository.access(routeId, userId)) {
             ChatRouteAccess.RouteNotFound -> throw NotFoundException("Route not found")

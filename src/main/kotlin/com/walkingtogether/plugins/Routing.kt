@@ -43,7 +43,7 @@ fun Application.configureRouting(
     participantService: ParticipantService = ParticipantService(ExposedParticipantRepository()),
     inviteService: InviteService = InviteService(ExposedRouteRepository(), ExposedInviteRepository()),
     chatService: ChatService = ChatService(ExposedChatRepository()),
-    chatHub: ChatHub = ChatHub.shared,
+    chatHub: ChatHub = ChatHub(routeAudience = chatService::routeAudience),
 ) {
     routing {
         get("/health") {
@@ -74,6 +74,7 @@ fun Application.configureRouting(
 
             // Registered outside `authenticate("auth-jwt")`: the handshake also
             // accepts `?token=` for clients that cannot set upgrade headers.
+            // Covers both `/routes/{id}/chat/ws` and the user-level `/chat/ws`.
             chatWebSocketRoutes(chatService, authService.jwtService, chatHub)
         }
     }

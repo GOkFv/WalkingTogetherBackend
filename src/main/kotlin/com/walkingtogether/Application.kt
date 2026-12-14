@@ -68,7 +68,10 @@ fun Application.configureHttp(
     participantService: ParticipantService = ParticipantService(ExposedParticipantRepository()),
     inviteService: InviteService = InviteService(ExposedRouteRepository(), ExposedInviteRepository()),
     chatService: ChatService = ChatService(ExposedChatRepository()),
-    chatHub: ChatHub = ChatHub.shared,
+    // The hub needs the route access rule (owner + participants) for the
+    // user-level WebSocket fan-out. It is built from chatService, so every Ktor
+    // application (and every test) gets its own isolated registry.
+    chatHub: ChatHub = ChatHub(routeAudience = chatService::routeAudience),
 ) {
     configureSerialization()
     configureHttpPlugins()

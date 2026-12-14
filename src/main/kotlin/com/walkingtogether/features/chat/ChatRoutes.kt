@@ -48,7 +48,9 @@ fun Route.chatRoutes(chatService: ChatService, chatHub: ChatHub) {
             // Only a freshly stored message is fanned out: an idempotent clientId
             // replay would otherwise produce a duplicate event for the same id.
             if (outcome.created) {
-                chatHub.broadcast(routeId, ChatSocketEvent.NewMessage(outcome.message))
+                // Fire-and-forget: route + user sessions are notified in the hub's
+                // own scope, so a slow socket can never delay (or fail) this 201.
+                chatHub.dispatch(routeId, ChatSocketEvent.NewMessage(outcome.message))
             }
             call.respond(
                 if (outcome.created) HttpStatusCode.Created else HttpStatusCode.OK,
@@ -62,7 +64,7 @@ fun Route.chatRoutes(chatService: ChatService, chatHub: ChatHub) {
             val routeId = call.requirePathId()
             val messageId = call.requirePathId("messageId")
             chatService.delete(userId, routeId, messageId)
-            chatHub.broadcast(routeId, ChatSocketEvent.MessageDeleted(routeId, messageId))
+            chatHub.dispatch(routeId, ChatSocketEvent.MessageDeleted(routeId, messageId))
             call.respond(HttpStatusCode.NoContent)
         }
     }

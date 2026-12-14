@@ -14,6 +14,7 @@ import org.jetbrains.exposed.sql.ResultRow
 import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.insertAndGetId
+import org.jetbrains.exposed.sql.select
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.update
@@ -69,6 +70,15 @@ interface ChatRepository {
     /** Route existence + membership check in a single transaction. */
     suspend fun access(routeId: Long, userId: Long): ChatRouteAccess
 
+    /**
+     * Ids of every user allowed to read [routeId]'s chat: the route creator plus
+     * all `walk_participants` rows. Empty when the route is missing/deleted.
+     *
+     * This is the audience of the user-level WebSocket fan-out and is queried at
+     * broadcast time, so joins/leaves are visible immediately.
+     */
+    suspend fun routeAudience(routeId: Long): Set<Long>
+
     /** Non-deleted messages of [routeId] with `id > afterId`, ordered by `id ASC`. */
     suspend fun list(routeId: Long, afterId: Long?, limit: Int): List<ChatMessageRecord>
 
@@ -113,6 +123,26 @@ class ExposedChatRepository : ChatRepository {
             .any()
 
         if (isParticipant) ChatRouteAccess.Allowed(owner = false) else ChatRouteAccess.Forbidden
+    }
+
+    override suspend fun routeAudience(routeId: Long): Set<Long> = transaction {
+        val route = RoutesTable
+            .select(RoutesTable.creatorId)
+            .where {
+                (RoutesTable.id eq EntityID(routeId, RoutesTable)) and
+                    RoutesTable.deletedAt.isNull()
+            }
+            .limit(1)
+            .singleOrNull() ?: return@transaction emptySet()
+
+        // One extra query instead of a UNION: both lookups use an index
+        // (`routes_pkey`, `walk_participants(route_id, user_id)`).
+        val audience = mutableSetOf(route[RoutesTable.creatorId].value)
+        WalkParticipantsTable
+            .select(WalkParticipantsTable.userId)
+            .where { WalkParticipantsTable.routeId eq EntityID(routeId, RoutesTable) }
+            .forEach { audience += it[WalkParticipantsTable.userId].value }
+        audience
     }
 
     override suspend fun list(routeId: Long, afterId: Long?, limit: Int): List<ChatMessageRecord> =

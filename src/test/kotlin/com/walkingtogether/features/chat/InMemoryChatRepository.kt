@@ -43,6 +43,13 @@ class InMemoryChatRepository(
         return if (isParticipant) ChatRouteAccess.Allowed(owner = false) else ChatRouteAccess.Forbidden
     }
 
+    override suspend fun routeAudience(routeId: Long): Set<Long> {
+        val route = routeRepository.findActiveById(routeId) ?: return emptySet()
+        val audience = mutableSetOf(route.creatorId)
+        participantRepository.listParticipants(routeId).forEach { audience += it.userId }
+        return audience
+    }
+
     override suspend fun list(routeId: Long, afterId: Long?, limit: Int): List<ChatMessageRecord> =
         messages
             .asSequence()

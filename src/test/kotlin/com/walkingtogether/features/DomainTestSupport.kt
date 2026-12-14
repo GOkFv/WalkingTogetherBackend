@@ -52,7 +52,7 @@ fun ApplicationTestBuilder.installDomainApp(
     participantRepository: ParticipantRepository = InMemoryParticipantRepository(routeRepository),
     inviteRepository: InviteRepository = InMemoryInviteRepository(routeRepository, participantRepository),
     chatRepository: ChatRepository = InMemoryChatRepository(routeRepository, participantRepository),
-    chatHub: ChatHub = ChatHub(),
+    chatHub: ChatHub = ChatHub(routeAudience = chatRepository::routeAudience),
 ) {
     application {
         configureHttp(
