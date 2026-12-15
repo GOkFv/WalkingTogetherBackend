@@ -2,6 +2,20 @@
 
 Полный контекст проекта: [`../AGENTS.md`](../AGENTS.md) (читай первым).
 
+## Agent skills
+
+### Issue tracker
+
+Задачи и спеки живут в GitHub Issues репозитория GOkFv/WalkingTogetherBackend. См. `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Стандартные метки: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. См. `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` в корне и `docs/adr/`. См. `docs/agents/domain.md`.
+
 ## Зона
 
 Только этот репозиторий (Ktor/PostgreSQL). Android — `..\Walking_Together`, не менять.
