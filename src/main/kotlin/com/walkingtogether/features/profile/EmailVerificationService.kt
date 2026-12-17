@@ -82,6 +82,39 @@ class EmailVerificationService(
                 ?: throw NotFoundException("Profile not found")
         }
 
+    /** Always returns the same `sent` shape for existing and unknown addresses (no email enumeration). */
+    suspend fun requestPasswordReset(emailRaw: String): EmailCodeSentResponse =
+        withContext(ioDispatcher) {
+            val email = AuthValidation.normalizeEmail(emailRaw)
+            AuthValidation.validateEmail(email)
+            val user = authRepository.findByEmail(email)
+            if (user == null) {
+                return@withContext EmailCodeSentResponse(
+                    sent = true,
+                    expiresInSeconds = CODE_TTL_SECONDS,
+                    resendAfterSeconds = RESEND_AFTER_SECONDS,
+                )
+            }
+            requestCode(user.id, PURPOSE_RESET, user.email, email)
+        }
+
+    suspend fun confirmPasswordReset(request: ResetPasswordRequest) = withContext(ioDispatcher) {
+        val email = AuthValidation.normalizeEmail(request.email)
+        AuthValidation.validateEmail(email)
+        val user = authRepository.findByEmail(email)
+            ?: throw ValidationException("Неверный код или почта")
+        if (request.newPassword.length < AuthValidation.MIN_PASSWORD_LENGTH) {
+            throw ValidationException("Пароль должен быть не короче ${AuthValidation.MIN_PASSWORD_LENGTH} символов")
+        }
+        if (request.newPassword.toByteArray(Charsets.UTF_8).size > AuthValidation.MAX_PASSWORD_BYTES) {
+            throw ValidationException("Пароль слишком длинный")
+        }
+        confirmCode(user.id, PURPOSE_RESET, request.code)
+        val hash = passwordHasher.hash(request.newPassword)
+        authRepository.updatePassword(user.id, hash)
+            || throw NotFoundException("User not found")
+    }
+
     private suspend fun requestCode(
         userId: Long,
         purpose: String,
@@ -107,18 +140,23 @@ class EmailVerificationService(
             expiresAt = now.plusSeconds(CODE_TTL_SECONDS.toLong()),
             createdAt = now,
         )
-        val subject = if (purpose == PURPOSE_CHANGE) {
-            "Смена почты в Walk Together"
-        } else {
-            "Подтверждение почты в Walk Together"
+        val subject = when (purpose) {
+            PURPOSE_CHANGE -> "Смена почты в Walk Together"
+            PURPOSE_RESET -> "Сброс пароля в Walk Together"
+            else -> "Подтверждение почты в Walk Together"
         }
         val text = buildString {
             append("Здравствуйте!\n\n")
-            if (purpose == PURPOSE_CHANGE) {
-                append("Вы запросили смену почты в Walk Together.\n")
-                append("Код подтверждения для нового адреса: ")
-            } else {
-                append("Код подтверждения вашей почты в Walk Together: ")
+            when (purpose) {
+                PURPOSE_CHANGE -> {
+                    append("Вы запросили смену почты в Walk Together.\n")
+                    append("Код подтверждения для нового адреса: ")
+                }
+                PURPOSE_RESET -> {
+                    append("Вы запросили сброс пароля в Walk Together.\n")
+                    append("Код для сброса пароля: ")
+                }
+                else -> append("Код подтверждения вашей почты в Walk Together: ")
             }
             append(code)
             append("\n\nКод действует 10 минут. Если вы не запрашивали это действие, просто проигнорируйте письмо.\n")
@@ -192,6 +230,7 @@ class EmailVerificationService(
         const val MAX_ATTEMPTS = 5
         private const val PURPOSE_VERIFY = "VERIFY_CURRENT"
         private const val PURPOSE_CHANGE = "CHANGE_EMAIL"
+        private const val PURPOSE_RESET = "RESET_PASSWORD"
         private val CODE_REGEX = Regex("^\\d{6}$")
     }
 }

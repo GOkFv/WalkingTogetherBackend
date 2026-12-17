@@ -2,6 +2,7 @@ package com.walkingtogether.features.profile
 
 import com.walkingtogether.core.http.NotFoundException
 import com.walkingtogether.core.http.ValidationException
+import com.walkingtogether.features.places.PlacesContent
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -47,6 +48,41 @@ class ProfileService(
                 ?: throw NotFoundException("Profile not found")
             profile.toResponse(LocalDate.now(clock))
         }
+
+    suspend fun updateStatus(userId: Long, request: UpdateStatusRequest): ProfileResponse =
+        withContext(ioDispatcher) {
+            val status = ProfileValidation.validateStatus(request.status)
+            if (!repository.updateStatus(userId, status)) throw NotFoundException("Profile not found")
+            val profile = repository.getProfile(userId) ?: throw NotFoundException("Profile not found")
+            profile.toResponse(LocalDate.now(clock))
+        }
+
+    suspend fun savedPlaceIds(userId: Long): SavedPlacesResponse = withContext(ioDispatcher) {
+        if (repository.getProfile(userId) == null) throw NotFoundException("Profile not found")
+        SavedPlacesResponse(repository.savedPlaceIds(userId))
+    }
+
+    suspend fun addSavedPlace(userId: Long, placeId: String): SavedPlacesResponse =
+        withContext(ioDispatcher) {
+            requireKnownPlace(placeId)
+            if (repository.getProfile(userId) == null) throw NotFoundException("Profile not found")
+            repository.addSavedPlace(userId, placeId)
+            SavedPlacesResponse(repository.savedPlaceIds(userId))
+        }
+
+    suspend fun removeSavedPlace(userId: Long, placeId: String): SavedPlacesResponse =
+        withContext(ioDispatcher) {
+            requireKnownPlace(placeId)
+            if (repository.getProfile(userId) == null) throw NotFoundException("Profile not found")
+            repository.removeSavedPlace(userId, placeId)
+            SavedPlacesResponse(repository.savedPlaceIds(userId))
+        }
+
+    private fun requireKnownPlace(placeId: String) {
+        if (PlacesContent.feed.places.none { it.id == placeId }) {
+            throw ValidationException("Unknown place id")
+        }
+    }
 
     private fun decodeJpeg(encoded: String): ByteArray {
         val text = encoded.trim()
@@ -98,6 +134,7 @@ class ProfileService(
             interests = interests,
             availableInterests = ProfileCatalog.INTERESTS,
             avatarUpdatedAt = avatarUpdatedAt?.toString(),
+            status = status,
         )
     }
 

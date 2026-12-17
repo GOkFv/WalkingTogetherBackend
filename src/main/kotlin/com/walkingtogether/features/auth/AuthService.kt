@@ -3,6 +3,7 @@ package com.walkingtogether.features.auth
 import com.walkingtogether.core.http.ConflictException
 import com.walkingtogether.core.http.NotFoundException
 import com.walkingtogether.core.http.UnauthorizedException
+import com.walkingtogether.core.http.RateLimiter
 import com.walkingtogether.core.security.JwtService
 import com.walkingtogether.core.security.PasswordHasher
 import com.walkingtogether.features.auth.models.AuthResponse
@@ -24,6 +25,7 @@ class AuthService(
     val jwtService: JwtService,
     private val hasher: PasswordHasher = PasswordHasher(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val rateLimiter: RateLimiter = RateLimiter(),
 ) {
 
     /** Used to keep login timing similar for existing and non-existing accounts. */
@@ -33,6 +35,9 @@ class AuthService(
 
     suspend fun register(request: RegisterRequest): AuthResponse {
         val registration = AuthValidation.validateRegister(request)
+        // Per-email limit (10 registrations/hour): slows down automated account creation
+        // without blocking normal retries after a validation/typo fix.
+        rateLimiter.check("register:${registration.email}", limit = 10, windowSeconds = 3_600)
 
         val alreadyExists = withContext(ioDispatcher) {
             repository.emailExists(registration.email)
@@ -61,6 +66,9 @@ class AuthService(
 
     suspend fun login(request: LoginRequest): AuthResponse {
         val (email, password) = AuthValidation.validateLogin(request.email, request.password)
+        // 10 attempts / 5 minutes per account. The actual IP limit belongs to the
+        // reverse proxy (Caddy) or a future distributed limiter.
+        rateLimiter.check("login:$email", limit = 10, windowSeconds = 300)
 
         val user = withContext(ioDispatcher) { repository.findByEmail(email) }
 

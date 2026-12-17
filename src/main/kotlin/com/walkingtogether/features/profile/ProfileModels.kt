@@ -13,6 +13,8 @@ data class UpdateProfileRequest(
     val birthYear: Int? = null,
     val bio: String? = null,
     val interests: List<String> = emptyList(),
+    /** Optional in the full update; omit/null to leave the current status untouched. */
+    val status: String? = null,
 )
 
 @Serializable
@@ -20,6 +22,12 @@ data class UpdateAvatarRequest(
     /** Base64 JPEG produced by the Android avatar cropper (≤ 512×512). */
     val imageBase64: String,
 )
+
+@Serializable
+data class UpdateStatusRequest(val status: String)
+
+@Serializable
+data class SavedPlacesResponse(val placeIds: List<String>)
 
 /**
  * `username` is the editable public display name (it historically lived in
@@ -43,6 +51,7 @@ data class ProfileResponse(
     val interests: List<String> = emptyList(),
     val availableInterests: List<String> = ProfileCatalog.INTERESTS,
     val avatarUpdatedAt: String? = null,
+    val status: String = "HIDDEN",
 )
 
 /** Internal persistence record; never returned to clients directly. */
@@ -58,6 +67,7 @@ data class StoredProfile(
     val bio: String?,
     val interests: List<String>,
     val avatarUpdatedAt: OffsetDateTime? = null,
+    val status: String = "HIDDEN",
 )
 
 data class StoredAvatar(
@@ -75,6 +85,7 @@ object ProfileCatalog {
     const val INTEREST_MAX_LENGTH = 64
 
     val GENDERS = listOf("MALE", "FEMALE", "OTHER")
+    val STATUSES = listOf("HIDDEN", "READY", "WALKING")
 
     val INTERESTS = listOf(
         "Архитектура",

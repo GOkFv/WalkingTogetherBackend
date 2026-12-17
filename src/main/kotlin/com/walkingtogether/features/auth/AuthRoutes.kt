@@ -5,6 +5,9 @@ import com.walkingtogether.core.http.ValidationException
 import com.walkingtogether.core.security.JwtService
 import com.walkingtogether.features.auth.models.LoginRequest
 import com.walkingtogether.features.auth.models.RegisterRequest
+import com.walkingtogether.features.profile.EmailVerificationService
+import com.walkingtogether.features.profile.ForgotPasswordRequest
+import com.walkingtogether.features.profile.ResetPasswordRequest
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.auth.authenticate
@@ -19,7 +22,7 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 
-fun Route.authRoutes(authService: AuthService) {
+fun Route.authRoutes(authService: AuthService, emailService: EmailVerificationService? = null) {
 
     route("/auth") {
         post("/register") {
@@ -30,6 +33,19 @@ fun Route.authRoutes(authService: AuthService) {
         post("/login") {
             val request = call.receiveJson<LoginRequest>()
             call.respond(HttpStatusCode.OK, authService.login(request))
+        }
+
+        if (emailService != null) {
+            post("/password/forgot") {
+                val request = call.receiveJson<ForgotPasswordRequest>()
+                call.respond(emailService.requestPasswordReset(request.email))
+            }
+
+            post("/password/reset") {
+                val request = call.receiveJson<ResetPasswordRequest>()
+                emailService.confirmPasswordReset(request)
+                call.respond(HttpStatusCode.NoContent)
+            }
         }
 
         authenticate("auth-jwt") {

@@ -6,6 +6,9 @@ import org.jetbrains.exposed.sql.ResultRow
 import org.jetbrains.exposed.sql.insertAndGetId
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.transaction
+import org.jetbrains.exposed.sql.update
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
 
 /**
  * Persistence boundary for auth. Implementations may perform blocking JDBC calls:
@@ -20,6 +23,8 @@ interface AuthRepository {
     suspend fun findById(id: Long): User?
 
     suspend fun emailExists(email: String): Boolean
+
+    suspend fun updatePassword(userId: Long, passwordHash: String): Boolean
 }
 
 class ExposedAuthRepository : AuthRepository {
@@ -57,6 +62,14 @@ class ExposedAuthRepository : AuthRepository {
                 .where { Users.email eq email }
                 .limit(1)
                 .any()
+        }
+
+    override suspend fun updatePassword(userId: Long, passwordHash: String): Boolean =
+        transaction {
+            Users.update({ Users.id eq userId }) {
+                it[Users.passwordHash] = passwordHash
+                it[Users.updatedAt] = OffsetDateTime.now(ZoneOffset.UTC)
+            } > 0
         }
 
     private fun ResultRow.toUser(): User = User(

@@ -2,8 +2,10 @@ package com.walkingtogether.features.profile
 
 import com.walkingtogether.features.auth.table.Users
 import org.jetbrains.exposed.sql.ResultRow
+import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.Table
+import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.deleteWhere
 import org.jetbrains.exposed.sql.insert
 import org.jetbrains.exposed.sql.javatime.timestampWithTimeZone
@@ -28,6 +30,13 @@ object UserAvatarsTable : Table("user_avatars") {
     override val primaryKey = PrimaryKey(userId)
 }
 
+object UserSavedPlacesTable : Table("user_saved_places") {
+    val userId = long("user_id")
+    val placeId = varchar("place_id", 64)
+    val savedAt = timestampWithTimeZone("saved_at")
+    override val primaryKey = PrimaryKey(userId, placeId)
+}
+
 interface ProfileRepository {
     suspend fun getProfile(userId: Long): StoredProfile?
 
@@ -41,6 +50,14 @@ interface ProfileRepository {
 
     /** Used by the email confirmation flow; returns the updated profile or null if the user is gone. */
     suspend fun updateEmail(userId: Long, email: String, emailVerified: Boolean): StoredProfile?
+
+    suspend fun updateStatus(userId: Long, status: String): Boolean
+
+    suspend fun savedPlaceIds(userId: Long): List<String>
+
+    suspend fun addSavedPlace(userId: Long, placeId: String): Boolean
+
+    suspend fun removeSavedPlace(userId: Long, placeId: String): Boolean
 }
 
 class ExposedProfileRepository : ProfileRepository {
@@ -65,6 +82,7 @@ class ExposedProfileRepository : ProfileRepository {
             it[Users.birthMonth] = value.birthMonth?.toShort()
             it[Users.birthYear] = value.birthYear?.toShort()
             it[Users.bio] = value.bio
+            value.status?.let { status -> it[Users.availabilityStatus] = status }
             it[Users.updatedAt] = OffsetDateTime.now(ZoneOffset.UTC)
         }
         if (changed == 0) return@transaction null
@@ -151,6 +169,43 @@ class ExposedProfileRepository : ProfileRepository {
         row.toStoredProfile(loadInterests(userId), loadAvatarUpdatedAt(userId))
     }
 
+    override suspend fun updateStatus(userId: Long, status: String): Boolean = transaction {
+        Users.update({ Users.id eq userId }) {
+            it[Users.availabilityStatus] = status
+            it[Users.updatedAt] = OffsetDateTime.now(ZoneOffset.UTC)
+        } > 0
+    }
+
+    override suspend fun savedPlaceIds(userId: Long): List<String> = transaction {
+        UserSavedPlacesTable.selectAll()
+            .where { UserSavedPlacesTable.userId eq userId }
+            .orderBy(
+                UserSavedPlacesTable.savedAt to SortOrder.DESC,
+                UserSavedPlacesTable.placeId to SortOrder.ASC
+            )
+            .map { it[UserSavedPlacesTable.placeId] }
+    }
+
+    override suspend fun addSavedPlace(userId: Long, placeId: String): Boolean = transaction {
+        val exists = UserSavedPlacesTable.selectAll().where {
+            (UserSavedPlacesTable.userId eq userId) and (UserSavedPlacesTable.placeId eq placeId)
+        }.any()
+        if (!exists) {
+            UserSavedPlacesTable.insert {
+                it[UserSavedPlacesTable.userId] = userId
+                it[UserSavedPlacesTable.placeId] = placeId
+                it[UserSavedPlacesTable.savedAt] = OffsetDateTime.now(ZoneOffset.UTC)
+            }
+        }
+        true
+    }
+
+    override suspend fun removeSavedPlace(userId: Long, placeId: String): Boolean = transaction {
+        UserSavedPlacesTable.deleteWhere {
+            (UserSavedPlacesTable.userId eq userId) and (UserSavedPlacesTable.placeId eq placeId)
+        } > 0
+    }
+
     private fun loadAvatarUpdatedAt(userId: Long): OffsetDateTime? =
         UserAvatarsTable.select(UserAvatarsTable.updatedAt)
             .where { UserAvatarsTable.userId eq userId }
@@ -179,5 +234,6 @@ class ExposedProfileRepository : ProfileRepository {
         bio = this[Users.bio],
         interests = interests,
         avatarUpdatedAt = avatarUpdatedAt,
+        status = this[Users.availabilityStatus],
     )
 }

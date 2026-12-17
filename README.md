@@ -1,7 +1,7 @@
 # 🚶 Walking Together Backend
 
 > **AI/DSH:** контекст и правила — [`AGENTS.md`](AGENTS.md), общий контекст — [`../AGENTS.md`](../AGENTS.md).
-> Актуальное состояние: Flyway V1/V2/V3/V4/V5/V6/V7, env-конфиг, `/health`, `/api/v1/routes` (+ участники, инвайты, чат polling + WebSocket по маршруту и по всем маршрутам пользователя, read-статусы чата), `/api/v1/walks` (+ правка title, soft delete, чтение трека), медиа пользователя `/api/v1/media` (фото/видео на диске, Flyway V5), RuStore Push для сообщений чата (FCM не используется), лента «Места» `/api/v1/places/feed` (+ публичные обложки `/place-images/{name}.jpg`), серверный профиль `/api/v1/profile` (+ `/profile/avatar`; Flyway V6/V7), 280 тестов.
+> Актуальное состояние: Flyway V1/V2/V3/V4/V5/V6/V7, env-конфиг, `/health`, `/api/v1/routes` (+ участники, инвайты, чат polling + WebSocket по маршруту и по всем маршрутам пользователя, read-статусы чата), `/api/v1/walks` (+ правка title, soft delete, чтение трека), медиа пользователя `/api/v1/media` (фото/видео на диске, Flyway V5), RuStore Push для сообщений чата (FCM не используется), лента «Места» `/api/v1/places/feed` (+ публичные обложки `/place-images/{name}.jpg`), серверный профиль `/api/v1/profile` (+ `/profile/avatar`; Flyway V6/V7), 283 теста.
 
 Backend-сервер для мобильного приложения **Walking Together** — платформы для совместных прогулок, создания маршрутов и поиска спутников.
 

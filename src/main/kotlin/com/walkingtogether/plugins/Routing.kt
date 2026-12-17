@@ -100,7 +100,7 @@ fun Application.configureRouting(
         }
 
         placeImageRoutes()
-        authRoutes(authService)
+        authRoutes(authService, emailService)
 
         // MVP simplification: every domain endpoint requires a valid JWT.
         route("/api/v1") {

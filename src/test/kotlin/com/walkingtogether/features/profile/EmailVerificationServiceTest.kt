@@ -171,6 +171,32 @@ class EmailVerificationServiceTest {
         assertTrue(service.requestVerifyCurrent(userId).sent)
     }
 
+    @Test
+    fun `password reset changes the hash and does not consume code on a short password`() = runBlocking<Unit> {
+        seed()
+        val sent = service.requestPasswordReset("walker@example.com")
+        assertTrue(sent.sent)
+        assertEquals("walker@example.com", mailer.lastTo)
+        val code = codeFromLastMail()
+
+        assertFailsWith<ValidationException> {
+            service.confirmPasswordReset(ResetPasswordRequest("walker@example.com", code, "123"))
+        }
+        assertNotNull(codeRepo.latest(userId, "RESET_PASSWORD", onlyUnused = true))
+
+        service.confirmPasswordReset(ResetPasswordRequest("walker@example.com", code, "new-secret"))
+        assertTrue(hasher.verify("new-secret", authRepo.findById(userId)!!.passwordHash))
+        assertNull(codeRepo.latest(userId, "RESET_PASSWORD", onlyUnused = true))
+    }
+
+    @Test
+    fun `unknown email gets the same reset response without a letter`() = runBlocking<Unit> {
+        val sent = service.requestPasswordReset("nobody@example.com")
+        assertTrue(sent.sent)
+        assertEquals(600, sent.expiresInSeconds)
+        assertTrue(mailer.lastTo.isEmpty())
+    }
+
     private class FakeEmailSender : EmailSender {
         var failNext = false
         var lastTo = ""

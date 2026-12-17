@@ -18,3 +18,13 @@ data class EmailCodeSentResponse(
     val expiresInSeconds: Int,
     val resendAfterSeconds: Int,
 )
+
+@Serializable
+data class ForgotPasswordRequest(val email: String)
+
+@Serializable
+data class ResetPasswordRequest(
+    val email: String,
+    val code: String,
+    val newPassword: String,
+)

@@ -31,4 +31,11 @@ class InMemoryAuthRepository : AuthRepository {
 
     override suspend fun emailExists(email: String): Boolean =
         users.any { it.email == email }
+
+    override suspend fun updatePassword(userId: Long, passwordHash: String): Boolean {
+        val index = users.indexOfFirst { it.id == userId }
+        if (index < 0) return false
+        users[index] = users[index].copy(passwordHash = passwordHash)
+        return true
+    }
 }

@@ -18,6 +18,7 @@ object Users : LongIdTable("users", "id") {
     val birthMonth = short("birth_month").nullable()
     val birthYear = short("birth_year").nullable()
     val bio = varchar("bio", 300).nullable()
+    val availabilityStatus = varchar("availability_status", 16).default("HIDDEN")
     val createdAt = timestampWithTimeZone("created_at")
         .clientDefault { OffsetDateTime.now(ZoneOffset.UTC) }
     val updatedAt = timestampWithTimeZone("updated_at")

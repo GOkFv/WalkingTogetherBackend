@@ -7,6 +7,7 @@ import java.time.ZoneOffset
 class InMemoryProfileRepository : ProfileRepository {
     private val profiles = linkedMapOf<Long, StoredProfile>()
     private val avatars = linkedMapOf<Long, StoredAvatar>()
+    private val savedPlaces = linkedMapOf<Long, MutableList<String>>()
 
     fun seed(profile: StoredProfile) {
         profiles[profile.id] = profile
@@ -28,6 +29,7 @@ class InMemoryProfileRepository : ProfileRepository {
             bio = value.bio,
             interests = value.interests.sorted(),
             avatarUpdatedAt = avatars[userId]?.updatedAt,
+            status = value.status ?: current.status,
         )
         profiles[userId] = updated
         return updated
@@ -58,4 +60,22 @@ class InMemoryProfileRepository : ProfileRepository {
         profiles[userId] = updated
         return updated
     }
+
+    override suspend fun updateStatus(userId: Long, status: String): Boolean {
+        val current = profiles[userId] ?: return false
+        profiles[userId] = current.copy(status = status)
+        return true
+    }
+
+    override suspend fun savedPlaceIds(userId: Long): List<String> =
+        savedPlaces[userId]?.toList().orEmpty()
+
+    override suspend fun addSavedPlace(userId: Long, placeId: String): Boolean {
+        val list = savedPlaces.getOrPut(userId) { mutableListOf() }
+        if (placeId !in list) list.add(0, placeId)
+        return true
+    }
+
+    override suspend fun removeSavedPlace(userId: Long, placeId: String): Boolean =
+        savedPlaces[userId]?.remove(placeId) ?: false
 }

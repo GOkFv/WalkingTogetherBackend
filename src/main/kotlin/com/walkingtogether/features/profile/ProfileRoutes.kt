@@ -9,6 +9,7 @@ import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytes
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
+import io.ktor.server.routing.delete
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import io.ktor.server.routing.route
@@ -26,6 +27,25 @@ fun Route.profileRoutes(
         put {
             val request = call.receiveJson<UpdateProfileRequest>()
             call.respond(profileService.updateProfile(call.requireUserId(), request))
+        }
+
+        put("/status") {
+            val request = call.receiveJson<UpdateStatusRequest>()
+            call.respond(profileService.updateStatus(call.requireUserId(), request))
+        }
+
+        route("/saved-places") {
+            get {
+                call.respond(profileService.savedPlaceIds(call.requireUserId()))
+            }
+            put("/{placeId}") {
+                val placeId = call.parameters["placeId"].orEmpty()
+                call.respond(profileService.addSavedPlace(call.requireUserId(), placeId))
+            }
+            delete("/{placeId}") {
+                val placeId = call.parameters["placeId"].orEmpty()
+                call.respond(profileService.removeSavedPlace(call.requireUserId(), placeId))
+            }
         }
 
         get("/avatar") {

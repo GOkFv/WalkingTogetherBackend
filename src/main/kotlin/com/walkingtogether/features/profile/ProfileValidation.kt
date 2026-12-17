@@ -13,6 +13,7 @@ data class ValidatedProfileUpdate(
     val birthYear: Int?,
     val bio: String?,
     val interests: List<String>,
+    val status: String? = null,
 )
 
 object ProfileValidation {
@@ -64,6 +65,10 @@ object ProfileValidation {
         if (unknown != null) {
             throw ValidationException("Unknown interest: $unknown")
         }
+        val status = request.status?.trim()?.takeIf { it.isNotEmpty() }?.uppercase(Locale.ROOT)
+        if (status != null && status !in ProfileCatalog.STATUSES) {
+            throw ValidationException("status must be one of ${ProfileCatalog.STATUSES.joinToString()}")
+        }
 
         return ValidatedProfileUpdate(
             username = username,
@@ -73,7 +78,16 @@ object ProfileValidation {
             birthYear = request.birthYear,
             bio = bio,
             interests = interests,
+            status = status,
         )
+    }
+
+    fun validateStatus(raw: String): String {
+        val status = raw.trim().uppercase(Locale.ROOT)
+        if (status !in ProfileCatalog.STATUSES) {
+            throw ValidationException("status must be one of ${ProfileCatalog.STATUSES.joinToString()}")
+        }
+        return status
     }
 
     private fun validateBirthDate(day: Int, month: Int, year: Int?, today: LocalDate) {
