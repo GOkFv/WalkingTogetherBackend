@@ -59,6 +59,12 @@ fun Route.walkRoutes(walkService: WalkService) {
             call.respond(walkService.trackPoints(userId, id))
         }
 
+        get("/{id}/quality") {
+            val userId = call.requireUserId()
+            val id = call.requirePathId()
+            call.respond(walkService.quality(userId, id))
+        }
+
         patch("/{id}/finish") {
             val userId = call.requireUserId()
             val id = call.requirePathId()

@@ -9,6 +9,7 @@ import com.walkingtogether.features.walks.models.TrackPointsBatchResponse
 import com.walkingtogether.features.walks.models.UpdateWalkRequest
 import com.walkingtogether.features.walks.models.WalkDto
 import com.walkingtogether.features.walks.models.WalkListResponse
+import com.walkingtogether.features.walks.models.WalkQualityDto
 import com.walkingtogether.features.walks.models.WalkTrackPointDto
 import com.walkingtogether.features.walks.models.WalkTrackPointsResponse
 import kotlinx.coroutines.CoroutineDispatcher
@@ -114,6 +115,17 @@ class WalkService(
             val current = repository.findActiveById(id) ?: throw notFound()
             requireOwner(current, userId)
             WalkTrackPointsResponse(items = repository.listTrackPoints(id).map { it.toDto() })
+        }
+
+    /**
+     * GPS-quality report for one stored track. Owner only; soft-deleted and
+     * unknown walks are 404. Read-only: does not change the walk or its points.
+     */
+    suspend fun quality(userId: Long, id: Long): WalkQualityDto =
+        withContext(ioDispatcher) {
+            val current = repository.findActiveById(id) ?: throw notFound()
+            requireOwner(current, userId)
+            TrackQualityCalculator.calculate(id, repository.listTrackPoints(id))
         }
 
     suspend fun history(userId: Long, limit: Int, offset: Int): WalkListResponse {

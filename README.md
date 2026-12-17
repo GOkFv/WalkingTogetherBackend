@@ -1,7 +1,7 @@
 # 🚶 Walking Together Backend
 
 > **AI/DSH:** контекст и правила — [`AGENTS.md`](AGENTS.md), общий контекст — [`../AGENTS.md`](../AGENTS.md).
-> Актуальное состояние: Flyway V1/V2/V3/V4/V5, env-конфиг, `/health`, `/api/v1/routes` (+ участники, инвайты, чат polling + WebSocket по маршруту и по всем маршрутам пользователя, read-статусы чата), `/api/v1/walks` (+ правка title, soft delete, чтение трека), медиа пользователя `/api/v1/media` (фото/видео на диске, Flyway V5), RuStore Push для сообщений чата (FCM не используется), 233 теста.
+> Актуальное состояние: Flyway V1/V2/V3/V4/V5, env-конфиг, `/health`, `/api/v1/routes` (+ участники, инвайты, чат polling + WebSocket по маршруту и по всем маршрутам пользователя, read-статусы чата), `/api/v1/walks` (+ правка title, soft delete, чтение трека), медиа пользователя `/api/v1/media` (фото/видео на диске, Flyway V5), RuStore Push для сообщений чата (FCM не используется), 240 тестов.
 
 Backend-сервер для мобильного приложения **Walking Together** — платформы для совместных прогулок, создания маршрутов и поиска спутников.
 
@@ -261,6 +261,7 @@ Header: `Authorization: Bearer JWT_TOKEN`
 | PATCH | `/api/v1/walks/{id}/finish` | завершить прогулку |
 | POST | `/api/v1/walks/{id}/track-points:batch` | батч GPS-точек (≤500, дедуп) |
 | GET | `/api/v1/walks/{id}/track-points` | точки трека прогулки для истории (владелец) |
+| GET | `/api/v1/walks/{id}/quality` | диагностика GPS-трека: путь, скорость, разрывы, точность (владелец) |
 | POST | `/api/v1/media` | загрузить фото/видео (multipart; только владелец маршрута/прогулки) |
 | GET | `/api/v1/media` | свои медиа (`routeId`, `walkId` — фильтры) |
 | GET | `/api/v1/media/{id}/content` | содержимое файла (только владелец) |
@@ -281,6 +282,17 @@ Header: `Authorization: Bearer JWT_TOKEN`
 * `GET /api/v1/walks` возвращает только не удалённые прогулки (`deleted_at IS NULL`); `total` тоже их считает. После DELETE прогулка недоступна для PATCH/DELETE/finish/track-points (`404`), её точки трека больше не отдаются.
 * PATCH с отсутствующим/null `title` или с неизменившимся значением — no-op (200, версия не растёт); фактическое изменение повышает `version` и обновляет `updatedAt`.
 * `track-points`: сортировка `seq ASC`, затем `recordedAt ASC`, затем `id ASC`; пагинации/лимита нет (точек у прогулки ограниченное количество — батчи по 500); `recordedAt` — ISO-8601, присутствует всегда; `accuracy` отсутствует в JSON, если `NULL`; у прогулки без точек `items` — пустой массив. Чужой запрос → `403`, нет/удалена прогулка → `404`.
+* `GET /api/v1/walks/{id}/quality` (только владелец; soft-deleted → `404`) возвращает
+  `walkId`, `pointCount`, `durationSeconds`, `distanceMeters`, `straightLineMeters`,
+  `zigzagRatio`, `maxGapSeconds`, `gapsOver60s`, `jumpCount`, `maxSpeedKmh`,
+  `avgSpeedKmh`, `accuracy{count,avgMeters,p95Meters,maxMeters}`,
+  `pointsOver20m`, `pointsOver30m`, `pointsWithoutAccuracy`. Расстояния — haversine
+  в метрах; `avgSpeedKmh` — весь путь / вся длительность; `maxSpeedKmh` — максимум
+  по сегментам; скачок — сегмент быстрее 200 км/ч, разрыв — пауза >60 с;
+  `zigzagRatio = distanceMeters / straightLineMeters` (отсутствует при прямой <1 м);
+  `p95Meters` — nearest-rank p95 по точкам с непустой accuracy; при отсутствии
+  accuracy блок `accuracy` отсутствует, `pointsWithoutAccuracy = pointCount`.
+  Старые прогулки без accuracy не ломают отчёт.
 
 Участники маршрута (join публичный для любого авторизованного, владелец не нужен):
 
@@ -472,7 +484,7 @@ DELETE /api/v1/media/{id}             -> 204
 ./gradlew test
 ```
 
-Тесты не требуют БД (233 теста): `PasswordHasher`, `JwtService` (генерация/валидация/истёкший токен/чужой секрет), `AppConfig` (fail-fast, push выключен по умолчанию, `MEDIA_ROOT`), `AuthValidation`, `AuthService` на in-memory репозитории и Ktor-тесты API (`/health`, `/auth/*`, `/api/v1/routes`, `/api/v1/walks`, участники маршрута, инвайты, чат маршрута, push-токены, медиа) через `testApplication`. WebSocket покрыт юнит-тестами `ChatHub` (fan-out по маршруту и по user-сессиям, отсутствие дублей, stranger, актуальная аудитория без кэша, удаление мёртвых сессий, JSON-формат), `ChatWebSocketAuth` (header/query/token-ошибки), `ChatService.ensureAccess` и интеграционными тестами с `ktor-client-websockets` (broadcast по маршруту и по всем маршрутам пользователя, отсутствие дубля при replay, deleted, отказы). Push покрыт тестами токенов (upsert/переназначение/удаление/валидация/401), `RuStorePushSender` (точный payload/URL/Bearer, disabled no-op, `404`/`NOT_FOUND`, `401/403/429/5xx`, сетевые исключения, санитайз длины), `ChatPushNotifier` (аудитория без отправителя, префикс маршрута, удаление невалидного токена, изоляция ошибок) и интеграцией «сообщение чата → push» (replay/delete не шлют). Новые сценарии: PATCH/DELETE прогулки (trim/no-op/очистка title, валидация 121 символа, 403/404, soft delete и исчезновение из истории), `GET /walks/{id}/track-points` (порядок по `seq`, `recordedAt`/`accuracy`, пустой трек, owner-only), а также unread/read чата (свои/удалённые/чужие сообщения, сумма по маршрутам, выход из маршрута и удаление маршрута, идемпотентность и монотонность курсора, 400/403/404/401). Медиа покрыто in-memory репозиторием и temp-каталогом: загрузка фото/видео (определение `kind` по MIME, явный `kind`, generic MIME), привязка к своим/чужим/несуществующим маршруту и прогулке, список с фильтрами и изоляцией пользователей, скачивание (Content-Type/`inline`, owner-only, отсутствующий файл), soft delete + удаление файла, лимиты по видам (включая `kind` после `file`), ранний `413` по `Content-Length`, валидация координат/полей/пустого файла, защита путей в `MediaStorage`. In-memory репозитории повторяют семантику БД: unique-ключи, soft delete и пересчёт `currentParticipants` при join/leave.
+Тесты не требуют БД (240 тестов): `PasswordHasher`, `JwtService` (генерация/валидация/истёкший токен/чужой секрет), `AppConfig` (fail-fast, push выключен по умолчанию, `MEDIA_ROOT`), `AuthValidation`, `AuthService` на in-memory репозитории и Ktor-тесты API (`/health`, `/auth/*`, `/api/v1/routes`, `/api/v1/walks`, участники маршрута, инвайты, чат маршрута, push-токены, медиа) через `testApplication`. WebSocket покрыт юнит-тестами `ChatHub` (fan-out по маршруту и по user-сессиям, отсутствие дублей, stranger, актуальная аудитория без кэша, удаление мёртвых сессий, JSON-формат), `ChatWebSocketAuth` (header/query/token-ошибки), `ChatService.ensureAccess` и интеграционными тестами с `ktor-client-websockets` (broadcast по маршруту и по всем маршрутам пользователя, отсутствие дубля при replay, deleted, отказы). Push покрыт тестами токенов (upsert/переназначение/удаление/валидация/401), `RuStorePushSender` (точный payload/URL/Bearer, disabled no-op, `404`/`NOT_FOUND`, `401/403/429/5xx`, сетевые исключения, санитайз длины), `ChatPushNotifier` (аудитория без отправителя, префикс маршрута, удаление невалидного токена, изоляция ошибок) и интеграцией «сообщение чата → push» (replay/delete не шлют). Новые сценарии: PATCH/DELETE прогулки (trim/no-op/очистка title, валидация 121 символа, 403/404, soft delete и исчезновение из истории), `GET /walks/{id}/track-points` (порядок по `seq`, `recordedAt`/`accuracy`, пустой трек, owner-only), а также unread/read чата (свои/удалённые/чужие сообщения, сумма по маршрутам, выход из маршрута и удаление маршрута, идемпотентность и монотонность курсора, 400/403/404/401). Медиа покрыто in-memory репозиторием и temp-каталогом: загрузка фото/видео (определение `kind` по MIME, явный `kind`, generic MIME), привязка к своим/чужим/несуществующим маршруту и прогулке, список с фильтрами и изоляцией пользователей, скачивание (Content-Type/`inline`, owner-only, отсутствующий файл), soft delete + удаление файла, лимиты по видам (включая `kind` после `file`), ранний `413` по `Content-Length`, валидация координат/полей/пустого файла, защита путей в `MediaStorage`. In-memory репозитории повторяют семантику БД: unique-ключи, soft delete и пересчёт `currentParticipants` при join/leave. Добавлены тесты `TrackQualityCalculatorTest` (5) и `GET /walks/{id}/quality` в `WalkApiTest` (2).
 
 Полная сборка: `./gradlew build`.
 

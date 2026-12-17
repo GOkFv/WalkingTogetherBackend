@@ -465,4 +465,78 @@ class WalkApiTest {
         val unknown = client.get("/api/v1/walks/999/track-points") { bearer(aliceToken) }
         assertEquals(HttpStatusCode.NotFound, unknown.status, unknown.bodyAsText())
     }
+
+    // -----------------------------------------------------------------------
+    // GET /walks/{id}/quality
+    // -----------------------------------------------------------------------
+
+    @Test
+    fun `walk quality reports accuracy timing and zigzag for the owner`() = testApplication {
+        installApp()
+        val id = client.startWalk()
+
+        val empty = client.get("/api/v1/walks/$id/quality") { bearer(aliceToken) }
+        assertEquals(HttpStatusCode.OK, empty.status, empty.bodyAsText())
+        val emptyJson = jsonOf(empty.bodyAsText())
+        assertEquals(id, emptyJson.number("walkId"))
+        assertEquals(0L, emptyJson.number("pointCount"))
+        assertEquals(0.0, emptyJson.decimal("distanceMeters"))
+        assertTrue(!emptyJson.containsKey("accuracy"))
+        assertTrue(!emptyJson.containsKey("zigzagRatio"))
+
+        val upload = client.post("/api/v1/walks/$id/track-points:batch") {
+            bearer(aliceToken)
+            contentType(ContentType.Application.Json)
+            setBody(
+                """
+                {"points":[
+                  {"seq":0,"latitude":55.7500,"longitude":37.6100,"recordedAt":"2026-05-01T09:00:00Z","accuracy":5.0},
+                  {"seq":1,"latitude":55.7501,"longitude":37.6100,"recordedAt":"2026-05-01T09:00:10Z","accuracy":25.0},
+                  {"seq":2,"latitude":55.7502,"longitude":37.6101,"recordedAt":"2026-05-01T09:00:25Z","accuracy":35.0}
+                ]}
+                """.trimIndent(),
+            )
+        }
+        assertEquals(HttpStatusCode.OK, upload.status, upload.bodyAsText())
+
+        val response = client.get("/api/v1/walks/$id/quality") { bearer(aliceToken) }
+        assertEquals(HttpStatusCode.OK, response.status, response.bodyAsText())
+        val json = jsonOf(response.bodyAsText())
+        assertEquals(id, json.number("walkId"))
+        assertEquals(3L, json.number("pointCount"))
+        assertEquals(25.0, json.decimal("durationSeconds"), 1e-6)
+        assertTrue(json.decimal("distanceMeters") > 20.0)
+        assertEquals(json.decimal("distanceMeters"), json.decimal("straightLineMeters"), 2.0)
+        assertTrue(json.decimal("zigzagRatio") >= 1.0)
+        assertEquals(15.0, json.decimal("maxGapSeconds"), 1e-6)
+        assertEquals(0L, json.number("gapsOver60s"))
+        assertEquals(0L, json.number("jumpCount"))
+        assertTrue(json.decimal("maxSpeedKmh") > 0.0)
+        assertTrue(json.decimal("avgSpeedKmh") > 0.0)
+        assertEquals(0L, json.number("pointsWithoutAccuracy"))
+        assertEquals(2L, json.number("pointsOver20m"))
+        assertEquals(1L, json.number("pointsOver30m"))
+        val accuracy = json.obj("accuracy")
+        assertEquals(3L, accuracy.number("count"))
+        assertEquals((5.0 + 25.0 + 35.0) / 3.0, accuracy.decimal("avgMeters"), 1e-9)
+        assertEquals(35.0, accuracy.decimal("maxMeters"), 1e-9)
+        assertEquals(35.0, accuracy.decimal("p95Meters"), 1e-9)
+    }
+
+    @Test
+    fun `walk quality is owner only and hidden after delete`() = testApplication {
+        installApp()
+        val id = client.startWalk()
+
+        val foreign = client.get("/api/v1/walks/$id/quality") { bearer(bobToken) }
+        assertEquals(HttpStatusCode.Forbidden, foreign.status, foreign.bodyAsText())
+        assertEquals("forbidden", jsonOf(foreign.bodyAsText()).text("error"))
+
+        val unknown = client.get("/api/v1/walks/999/quality") { bearer(aliceToken) }
+        assertEquals(HttpStatusCode.NotFound, unknown.status, unknown.bodyAsText())
+
+        client.delete("/api/v1/walks/$id") { bearer(aliceToken) }
+        val deleted = client.get("/api/v1/walks/$id/quality") { bearer(aliceToken) }
+        assertEquals(HttpStatusCode.NotFound, deleted.status, deleted.bodyAsText())
+    }
 }

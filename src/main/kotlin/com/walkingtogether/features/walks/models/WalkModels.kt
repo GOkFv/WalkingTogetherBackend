@@ -94,3 +94,44 @@ data class WalkTrackPointDto(
 data class WalkTrackPointsResponse(
     val items: List<WalkTrackPointDto>,
 )
+
+/**
+ * GPS accuracy stats for one walk. Only points with a non-null accuracy are counted.
+ * `p95Meters` is the nearest-rank 95th percentile of those accuracies.
+ */
+@Serializable
+data class WalkAccuracyStatsDto(
+    val count: Int,
+    val avgMeters: Double,
+    val p95Meters: Double,
+    val maxMeters: Double,
+)
+
+/**
+ * Diagnostic report for one walk track (`GET /api/v1/walks/{id}/quality`).
+ *
+ * Distances use the haversine formula. `maxSpeedKmh` is the fastest segment,
+ * `avgSpeedKmh` is the total distance divided by the track duration. A gap is
+ * a segment longer than 60 seconds; a jump is a segment faster than 200 km/h.
+ * `zigzagRatio` is `distanceMeters / straightLineMeters` and is omitted when
+ * the endpoints are closer than one metre (a ratio would be meaningless).
+ * Nullable fields are omitted from JSON by the server serializer.
+ */
+@Serializable
+data class WalkQualityDto(
+    val walkId: Long,
+    val pointCount: Int,
+    val durationSeconds: Double,
+    val distanceMeters: Double,
+    val straightLineMeters: Double,
+    val zigzagRatio: Double? = null,
+    val maxGapSeconds: Double,
+    val gapsOver60s: Int,
+    val jumpCount: Int,
+    val maxSpeedKmh: Double? = null,
+    val avgSpeedKmh: Double? = null,
+    val accuracy: WalkAccuracyStatsDto? = null,
+    val pointsOver20m: Int,
+    val pointsOver30m: Int,
+    val pointsWithoutAccuracy: Int,
+)
