@@ -38,6 +38,9 @@ interface ProfileRepository {
 
     /** Returns the new avatar version, or null when the user does not exist. */
     suspend fun saveAvatar(userId: Long, data: ByteArray, mimeType: String): OffsetDateTime?
+
+    /** Used by the email confirmation flow; returns the updated profile or null if the user is gone. */
+    suspend fun updateEmail(userId: Long, email: String, emailVerified: Boolean): StoredProfile?
 }
 
 class ExposedProfileRepository : ProfileRepository {
@@ -127,6 +130,25 @@ class ExposedProfileRepository : ProfileRepository {
             }
         }
         now
+    }
+
+    override suspend fun updateEmail(
+        userId: Long,
+        email: String,
+        emailVerified: Boolean
+    ): StoredProfile? = transaction {
+        val changed = Users.update({ Users.id eq userId }) {
+            it[Users.email] = email
+            it[Users.emailVerified] = emailVerified
+            it[Users.updatedAt] = OffsetDateTime.now(ZoneOffset.UTC)
+        }
+        if (changed == 0) return@transaction null
+        val row = Users.selectAll()
+            .where { Users.id eq userId }
+            .limit(1)
+            .singleOrNull()
+            ?: return@transaction null
+        row.toStoredProfile(loadInterests(userId), loadAvatarUpdatedAt(userId))
     }
 
     private fun loadAvatarUpdatedAt(userId: Long): OffsetDateTime? =

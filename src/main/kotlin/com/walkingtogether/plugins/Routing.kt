@@ -3,6 +3,7 @@ package com.walkingtogether.plugins
 import com.walkingtogether.core.database.DatabaseFactory
 import com.walkingtogether.core.http.HealthResponse
 import com.walkingtogether.features.auth.AuthService
+import com.walkingtogether.features.auth.ExposedAuthRepository
 import com.walkingtogether.features.auth.authRoutes
 import com.walkingtogether.features.chat.ChatHub
 import com.walkingtogether.features.chat.ChatService
@@ -22,7 +23,10 @@ import com.walkingtogether.features.participants.participantRoutes
 import com.walkingtogether.features.places.placeImageRoutes
 import com.walkingtogether.features.places.placesRoutes
 import com.walkingtogether.features.profile.ExposedProfileRepository
+import com.walkingtogether.features.profile.EmailVerificationService
+import com.walkingtogether.features.profile.ExposedEmailCodeRepository
 import com.walkingtogether.features.profile.ProfileService
+import com.walkingtogether.features.profile.defaultEmailSender
 import com.walkingtogether.features.profile.profileRoutes
 import com.walkingtogether.features.push.ChatPushNotifier
 import com.walkingtogether.features.push.ExposedPushTokenRepository
@@ -73,6 +77,12 @@ fun Application.configureRouting(
         walkRepository = ExposedWalkRepository(),
     ),
     profileService: ProfileService = ProfileService(ExposedProfileRepository()),
+    emailService: EmailVerificationService = EmailVerificationService(
+        authRepository = ExposedAuthRepository(),
+        profileRepository = ExposedProfileRepository(),
+        codeRepository = ExposedEmailCodeRepository(),
+        emailSender = defaultEmailSender(),
+    ),
 ) {
     routing {
         get("/health") {
@@ -103,7 +113,7 @@ fun Application.configureRouting(
                 pushRoutes(pushTokenService)
                 mediaRoutes(mediaService)
                 placesRoutes()
-                profileRoutes(profileService)
+                profileRoutes(profileService, emailService)
             }
 
             // Registered outside `authenticate("auth-jwt")`: the handshake also

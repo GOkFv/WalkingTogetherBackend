@@ -47,4 +47,15 @@ class InMemoryProfileRepository : ProfileRepository {
         profiles[userId] = current.copy(avatarUpdatedAt = now)
         return now
     }
+
+    override suspend fun updateEmail(
+        userId: Long,
+        email: String,
+        emailVerified: Boolean
+    ): StoredProfile? {
+        val current = profiles[userId] ?: return null
+        val updated = current.copy(email = email, emailVerified = emailVerified)
+        profiles[userId] = updated
+        return updated
+    }
 }

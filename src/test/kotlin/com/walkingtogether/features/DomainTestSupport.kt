@@ -19,7 +19,10 @@ import com.walkingtogether.features.participants.InMemoryParticipantRepository
 import com.walkingtogether.features.participants.ParticipantRepository
 import com.walkingtogether.features.participants.ParticipantService
 import com.walkingtogether.features.profile.ExposedProfileRepository
+import com.walkingtogether.features.profile.EmailVerificationService
+import com.walkingtogether.features.profile.ExposedEmailCodeRepository
 import com.walkingtogether.features.profile.ProfileService
+import com.walkingtogether.features.profile.defaultEmailSender
 import com.walkingtogether.features.push.InMemoryPushTokenRepository
 import com.walkingtogether.features.push.NoopPushSender
 import com.walkingtogether.features.push.PushSender
@@ -87,6 +90,12 @@ fun ApplicationTestBuilder.installDomainApp(
     mediaService: MediaService = defaultMediaService(routeRepository, walkRepository),
     walkMapMatcher: WalkMapMatcher? = null,
     profileService: ProfileService = ProfileService(ExposedProfileRepository()),
+    emailService: EmailVerificationService = EmailVerificationService(
+        authRepository = InMemoryAuthRepository(),
+        profileRepository = ExposedProfileRepository(),
+        codeRepository = ExposedEmailCodeRepository(),
+        emailSender = defaultEmailSender(),
+    ),
 ) {
     application {
         configureHttp(
@@ -111,6 +120,7 @@ fun ApplicationTestBuilder.installDomainApp(
             pushSender = pushSender,
             mediaService = mediaService,
             profileService = profileService,
+            emailService = emailService,
         )
     }
 }

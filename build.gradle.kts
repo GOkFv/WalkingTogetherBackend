@@ -50,6 +50,8 @@ dependencies {
 
     // Security
     implementation(libs.bcrypt)
+    // SMTP mail for one-time email verification codes.
+    implementation("org.eclipse.angus:angus-mail:2.0.3")
 
     // Tests
     testImplementation(libs.ktor.server.test.host)

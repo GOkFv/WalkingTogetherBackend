@@ -65,7 +65,7 @@ object AuthValidation {
         return sanitized.take(MAX_USERNAME_LENGTH).ifBlank { "user" }
     }
 
-    private fun validateEmail(email: String) {
+    fun validateEmail(email: String) {
         if (email.length > MAX_EMAIL_LENGTH) {
             throw ValidationException("Email must be at most $MAX_EMAIL_LENGTH characters long")
         }

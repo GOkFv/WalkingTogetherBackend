@@ -9,11 +9,15 @@ import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytes
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
+import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import io.ktor.server.routing.route
 
 /** Authenticated owner profile: `GET /api/v1/profile`, `PUT /api/v1/profile`. */
-fun Route.profileRoutes(profileService: ProfileService) {
+fun Route.profileRoutes(
+    profileService: ProfileService,
+    emailService: EmailVerificationService,
+) {
     route("/profile") {
         get {
             call.respond(profileService.getProfile(call.requireUserId()))
@@ -36,6 +40,33 @@ fun Route.profileRoutes(profileService: ProfileService) {
         put("/avatar") {
             val request = call.receiveJson<UpdateAvatarRequest>()
             call.respond(profileService.updateAvatar(call.requireUserId(), request))
+        }
+
+        route("/email") {
+            post("/verify/request") {
+                val userId = call.requireUserId()
+                call.respond(emailService.requestVerifyCurrent(userId))
+            }
+
+            post("/verify/confirm") {
+                val userId = call.requireUserId()
+                val request = call.receiveJson<ConfirmEmailCodeRequest>()
+                emailService.confirmVerifyCurrent(userId, request)
+                call.respond(profileService.getProfile(userId))
+            }
+
+            post("/change/request") {
+                val userId = call.requireUserId()
+                val request = call.receiveJson<ChangeEmailRequest>()
+                call.respond(emailService.requestChangeEmail(userId, request))
+            }
+
+            post("/change/confirm") {
+                val userId = call.requireUserId()
+                val request = call.receiveJson<ConfirmEmailCodeRequest>()
+                emailService.confirmChangeEmail(userId, request)
+                call.respond(profileService.getProfile(userId))
+            }
         }
     }
 }
