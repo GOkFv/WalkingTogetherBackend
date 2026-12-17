@@ -149,7 +149,7 @@ fun Application.configureHttp(
     configureSerialization()
     configureHttpPlugins()
     configureStatusPages()
-    configureSecurity(authService.jwtService)
+    configureSecurity(authService.jwtService, authService)
     configureRouting(
         authService,
         healthCheck,

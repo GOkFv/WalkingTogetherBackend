@@ -78,8 +78,20 @@ class AuthService(
 
         if (user == null || !passwordMatches) throw invalidCredentials()
 
-        return AuthResponse(token = jwtService.generateToken(user.id))
+        return AuthResponse(token = jwtService.generateToken(user.id, tokenVersion = user.tokenVersion))
     }
+
+    /**
+     * A password reset bumps `users.token_version`; tokens issued before it stop
+     * validating even though their exp claim is still in the future.
+     * Missing users are left to endpoint-level 404 handling (keeps token-only
+     * tests and deleted-account responses unchanged).
+     */
+    suspend fun isTokenVersionValid(userId: Long, tokenVersion: Int): Boolean =
+        withContext(ioDispatcher) {
+            val user = repository.findById(userId) ?: return@withContext true
+            user.tokenVersion == tokenVersion
+        }
 
     suspend fun getMe(userId: Long): UserResponse {
         val user = withContext(ioDispatcher) { repository.findById(userId) }

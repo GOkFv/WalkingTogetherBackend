@@ -35,7 +35,10 @@ class InMemoryAuthRepository : AuthRepository {
     override suspend fun updatePassword(userId: Long, passwordHash: String): Boolean {
         val index = users.indexOfFirst { it.id == userId }
         if (index < 0) return false
-        users[index] = users[index].copy(passwordHash = passwordHash)
+        users[index] = users[index].copy(
+            passwordHash = passwordHash,
+            tokenVersion = users[index].tokenVersion + 1
+        )
         return true
     }
 }

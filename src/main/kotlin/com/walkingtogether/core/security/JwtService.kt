@@ -26,12 +26,17 @@ class JwtService(
         require(!tokenLifetime.isNegative && !tokenLifetime.isZero) { "JWT token lifetime must be positive" }
     }
 
-    fun generateToken(userId: Long, issuedAt: Instant = Instant.now()): String =
+    fun generateToken(
+        userId: Long,
+        issuedAt: Instant = Instant.now(),
+        tokenVersion: Int = 0,
+    ): String =
         JWT.create()
             .withIssuer(issuer)
             .withAudience(audience)
             .withSubject(userId.toString())
             .withClaim(USER_ID_CLAIM, userId)
+            .withClaim(TOKEN_VERSION_CLAIM, tokenVersion)
             .withIssuedAt(Date.from(issuedAt))
             .withExpiresAt(Date.from(issuedAt.plus(tokenLifetime)))
             .sign(algorithm)
@@ -45,5 +50,6 @@ class JwtService(
 
     companion object {
         const val USER_ID_CLAIM = "userId"
+        const val TOKEN_VERSION_CLAIM = "tokenVersion"
     }
 }

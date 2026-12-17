@@ -7,6 +7,7 @@ import org.jetbrains.exposed.sql.insertAndGetId
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.update
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.plus
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 
@@ -68,6 +69,7 @@ class ExposedAuthRepository : AuthRepository {
         transaction {
             Users.update({ Users.id eq userId }) {
                 it[Users.passwordHash] = passwordHash
+                it[Users.tokenVersion] = Users.tokenVersion + 1
                 it[Users.updatedAt] = OffsetDateTime.now(ZoneOffset.UTC)
             } > 0
         }
@@ -79,5 +81,6 @@ class ExposedAuthRepository : AuthRepository {
         username = this[Users.username],
         emailVerified = this[Users.emailVerified],
         createdAt = this[Users.createdAt],
+        tokenVersion = this[Users.tokenVersion],
     )
 }

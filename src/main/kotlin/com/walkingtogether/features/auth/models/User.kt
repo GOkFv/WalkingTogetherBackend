@@ -13,4 +13,5 @@ data class User(
     val username: String,
     val emailVerified: Boolean,
     val createdAt: OffsetDateTime,
+    val tokenVersion: Int = 0,
 )
