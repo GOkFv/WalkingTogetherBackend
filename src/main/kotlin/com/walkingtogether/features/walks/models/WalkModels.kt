@@ -135,3 +135,29 @@ data class WalkQualityDto(
     val pointsOver30m: Int,
     val pointsWithoutAccuracy: Int,
 )
+
+/** One vertex of a road-snapped track. `timeMillis` is interpolated from the raw GPS timestamps. */
+@Serializable
+data class MatchedTrackPointDto(
+    val latitude: Double,
+    val longitude: Double,
+    val timeMillis: Long,
+)
+
+/** One continuous matched path; `confidence` is OSRM's 0..1 match confidence. */
+@Serializable
+data class MatchedTrackRunDto(
+    val samples: List<MatchedTrackPointDto>,
+    val confidence: Double,
+)
+
+/**
+ * Response of `GET /api/v1/walks/{id}/matched-track`.
+ * Empty `runs` means there is nothing to snap (a very short track or no match).
+ */
+@Serializable
+data class MatchedTrackResponse(
+    val walkId: Long,
+    val runs: List<MatchedTrackRunDto>,
+    val sourcePointCount: Int,
+)

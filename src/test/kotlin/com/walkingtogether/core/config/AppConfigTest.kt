@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AppConfigTest {
@@ -123,5 +124,15 @@ class AppConfigTest {
 
         val blank = AppConfig.load(validEnv + mapOf("MEDIA_ROOT" to "   "))
         assertEquals("./data/media", blank.media.root)
+    }
+
+    @Test
+    fun `osrm url is optional and blank disables map matching`() {
+        assertNull(AppConfig.load(validEnv).osrmUrl)
+        assertNull(AppConfig.load(validEnv + mapOf("OSRM_URL" to "   ")).osrmUrl)
+        assertEquals(
+            "http://osrm:5000",
+            AppConfig.load(validEnv + mapOf("OSRM_URL" to " http://osrm:5000 ")).osrmUrl,
+        )
     }
 }

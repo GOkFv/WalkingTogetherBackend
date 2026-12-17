@@ -39,6 +39,8 @@ services:
       RUSTORE_PUSH_SERVICE_TOKEN: ${RUSTORE_PUSH_SERVICE_TOKEN:-}
       # Uploaded media lives on a named volume; ./data/media resolves to /app/data/media.
       MEDIA_ROOT: ${MEDIA_ROOT:-/app/data/media}
+      # Optional map matching; blank disables it. Point at an OSRM foot server.
+      OSRM_URL: ${OSRM_URL:-}
       PORT: "8080"
     ports:
       - "${PORT:-8080}:8080"

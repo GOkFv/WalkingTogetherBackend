@@ -52,6 +52,8 @@ data class MediaSettings(
  *  - `RUSTORE_PUSH_PROJECT_ID`    — blank/unset = RuStore push disabled
  *  - `RUSTORE_PUSH_SERVICE_TOKEN` — blank/unset = RuStore push disabled
  *  - `MEDIA_ROOT`        = ./data/media — directory for uploaded photos/videos
+ *  - `OSRM_URL`          — blank/unset = map matching disabled; in Docker it is
+ *    `http://osrm:5000` (internal OSRM with the foot profile)
  */
 object AppConfig {
 
@@ -71,6 +73,7 @@ object AppConfig {
         val port: Int,
         val push: PushSettings,
         val media: MediaSettings,
+        val osrmUrl: String? = null,
     )
 
     fun load(env: Map<String, String> = System.getenv()): Config {
@@ -122,6 +125,7 @@ object AppConfig {
             media = MediaSettings(
                 root = env["MEDIA_ROOT"]?.trim()?.takeIf { it.isNotEmpty() } ?: DEFAULT_MEDIA_ROOT,
             ),
+            osrmUrl = env["OSRM_URL"]?.trim()?.takeIf { it.isNotEmpty() },
         )
     }
 }

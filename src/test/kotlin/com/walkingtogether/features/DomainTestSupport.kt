@@ -26,6 +26,7 @@ import com.walkingtogether.features.routes.RouteRepository
 import com.walkingtogether.features.routes.RouteService
 import com.walkingtogether.features.walks.WalkRepository
 import com.walkingtogether.features.walks.WalkService
+import com.walkingtogether.features.walks.WalkMapMatcher
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.header
 import io.ktor.http.HttpHeaders
@@ -82,6 +83,7 @@ fun ApplicationTestBuilder.installDomainApp(
     // Media defaults to an in-memory repository + shared temp root; media tests
     // inject their own service with a dedicated temp dir and small limits.
     mediaService: MediaService = defaultMediaService(routeRepository, walkRepository),
+    walkMapMatcher: WalkMapMatcher? = null,
 ) {
     application {
         configureHttp(
@@ -93,7 +95,11 @@ fun ApplicationTestBuilder.installDomainApp(
             ),
             healthCheck = { true },
             routeService = RouteService(routeRepository, Dispatchers.Unconfined),
-            walkService = WalkService(walkRepository, Dispatchers.Unconfined),
+            walkService = WalkService(
+                walkRepository,
+                Dispatchers.Unconfined,
+                mapMatcher = walkMapMatcher,
+            ),
             participantService = ParticipantService(participantRepository, Dispatchers.Unconfined),
             inviteService = InviteService(routeRepository, inviteRepository, Dispatchers.Unconfined),
             chatService = ChatService(chatRepository, Dispatchers.Unconfined),

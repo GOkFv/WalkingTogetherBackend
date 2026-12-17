@@ -26,6 +26,7 @@ import com.walkingtogether.features.push.RuStorePushSender
 import com.walkingtogether.features.routes.ExposedRouteRepository
 import com.walkingtogether.features.routes.RouteService
 import com.walkingtogether.features.walks.ExposedWalkRepository
+import com.walkingtogether.features.walks.OsrmFootMapMatcher
 import com.walkingtogether.features.walks.WalkService
 import com.walkingtogether.plugins.configureHttpPlugins
 import com.walkingtogether.plugins.configureRouting
@@ -80,9 +81,19 @@ fun Application.module() {
         walkRepository = ExposedWalkRepository(),
     )
 
+    // Optional: blank OSRM_URL keeps map matching disabled (503 -> client keeps
+    // its smoothed track). The OSRM container is internal-only and uses foot.
+    val mapMatcher = config.osrmUrl?.let { OsrmFootMapMatcher(it) }
+    log.info("Map matching enabled={}", mapMatcher != null)
+    val walkService = WalkService(
+        repository = ExposedWalkRepository(),
+        mapMatcher = mapMatcher,
+    )
+
     configureHttp(
         authService,
         healthCheck = DatabaseFactory::ping,
+        walkService = walkService,
         pushSender = pushSender,
         mediaService = mediaService,
     )

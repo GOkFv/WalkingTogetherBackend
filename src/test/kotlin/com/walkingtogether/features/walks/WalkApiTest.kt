@@ -27,6 +27,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import java.time.Instant
 
 class WalkApiTest {
 
@@ -37,8 +38,8 @@ class WalkApiTest {
     private val routeRepository = InMemoryRouteRepository(usernames = mapOf(1L to "alice", 2L to "bob"))
     private val walkRepository = InMemoryWalkRepository()
 
-    private fun ApplicationTestBuilder.installApp() =
-        installDomainApp(jwtService, routeRepository, walkRepository)
+    private fun ApplicationTestBuilder.installApp(walkMapMatcher: WalkMapMatcher? = null) =
+        installDomainApp(jwtService, routeRepository, walkRepository, walkMapMatcher = walkMapMatcher)
 
     private suspend fun HttpClient.startWalk(
         token: String = aliceToken,
@@ -539,4 +540,144 @@ class WalkApiTest {
         val deleted = client.get("/api/v1/walks/$id/quality") { bearer(aliceToken) }
         assertEquals(HttpStatusCode.NotFound, deleted.status, deleted.bodyAsText())
     }
+
+    // -----------------------------------------------------------------------
+    // GET /walks/{id}/matched-track
+    // -----------------------------------------------------------------------
+
+    @Test
+    fun `matched track returns snapped geometry with source timestamps`() = testApplication {
+        val seen = mutableListOf<List<MapMatchInputPoint>>()
+        val fakeMatcher = WalkMapMatcher { points ->
+            seen += points
+            listOf(
+                MapMatchRun(
+                    samples = points.map {
+                        MapMatchSample(
+                            latitude = it.latitude + 0.0002,
+                            longitude = it.longitude + 0.0003,
+                            timeMillis = it.timeMillis,
+                        )
+                    },
+                    confidence = 0.91,
+                )
+            )
+        }
+        installApp(walkMapMatcher = fakeMatcher)
+        val id = client.startWalk()
+        val upload = client.post("/api/v1/walks/$id/track-points:batch") {
+            bearer(aliceToken)
+            contentType(ContentType.Application.Json)
+            setBody(
+                """
+                {"points":[
+                  {"seq":0,"latitude":55.7500,"longitude":37.6100,"recordedAt":"2026-05-01T09:00:00Z","accuracy":5.0},
+                  {"seq":1,"latitude":55.7501,"longitude":37.6101,"recordedAt":"2026-05-01T09:00:10Z"},
+                  {"seq":2,"latitude":55.7502,"longitude":37.6102,"recordedAt":"2026-05-01T09:00:25Z"}
+                ]}
+                """.trimIndent(),
+            )
+        }
+        assertEquals(HttpStatusCode.OK, upload.status, upload.bodyAsText())
+
+        val response = client.get("/api/v1/walks/$id/matched-track") { bearer(aliceToken) }
+
+        assertEquals(HttpStatusCode.OK, response.status, response.bodyAsText())
+        val json = jsonOf(response.bodyAsText())
+        assertEquals(id, json.number("walkId"))
+        assertEquals(3L, json.number("sourcePointCount"))
+        val runs = json.array("runs")
+        assertEquals(1, runs.size)
+        val run = runs.first().jsonObject
+        assertEquals(0.91, run.decimal("confidence"), 1e-9)
+        val samples = run.array("samples")
+        assertEquals(3, samples.size)
+        assertEquals(55.7502, samples[0].jsonObject.decimal("latitude"), 1e-9)
+        assertEquals(37.6103, samples[0].jsonObject.decimal("longitude"), 1e-9)
+        assertEquals(
+            Instant.parse("2026-05-01T09:00:00Z").toEpochMilli(),
+            samples[0].jsonObject.number("timeMillis"),
+        )
+        assertEquals(
+            Instant.parse("2026-05-01T09:00:25Z").toEpochMilli(),
+            samples[2].jsonObject.number("timeMillis"),
+        )
+
+        val sent = seen.single()
+        assertEquals(3, sent.size)
+        assertEquals(55.7500, sent[0].latitude, 1e-9)
+        assertEquals(5.0, sent[0].accuracyMeters!!, 1e-9)
+        assertEquals(Instant.parse("2026-05-01T09:00:00Z").toEpochMilli(), sent[0].timeMillis)
+
+        // Matching is derived data only: the stored track is unchanged.
+        val original = client.get("/api/v1/walks/$id/track-points") { bearer(aliceToken) }
+        assertEquals(
+            55.7500,
+            jsonOf(original.bodyAsText()).array("items")[0].jsonObject.decimal("latitude"),
+            1e-9,
+        )
+
+        val foreign = client.get("/api/v1/walks/$id/matched-track") { bearer(bobToken) }
+        assertEquals(HttpStatusCode.Forbidden, foreign.status, foreign.bodyAsText())
+        val unknown = client.get("/api/v1/walks/999/matched-track") { bearer(aliceToken) }
+        assertEquals(HttpStatusCode.NotFound, unknown.status, unknown.bodyAsText())
+    }
+
+    @Test
+    fun `matched track is 503 when OSRM is not configured or unavailable`() = testApplication {
+        installApp()
+        val id = client.startWalk()
+        val noPoints = client.get("/api/v1/walks/$id/matched-track") { bearer(aliceToken) }
+        assertEquals(HttpStatusCode.OK, noPoints.status, noPoints.bodyAsText())
+        assertEquals(0, jsonOf(noPoints.bodyAsText()).array("runs").size)
+
+        client.post("/api/v1/walks/$id/track-points:batch") {
+            bearer(aliceToken)
+            contentType(ContentType.Application.Json)
+            setBody(
+                """{"points":[
+                  {"seq":0,"latitude":55.7500,"longitude":37.6100,"recordedAt":"2026-05-01T09:00:00Z"},
+                  {"seq":1,"latitude":55.7501,"longitude":37.6100,"recordedAt":"2026-05-01T09:00:10Z"}
+                ]}"""
+            )
+        }
+        val unavailable = client.get("/api/v1/walks/$id/matched-track") { bearer(aliceToken) }
+        assertEquals(HttpStatusCode.ServiceUnavailable, unavailable.status, unavailable.bodyAsText())
+        assertEquals("map_matching_unavailable", jsonOf(unavailable.bodyAsText()).text("error"))
+    }
+
+    @Test
+    fun `matched track is 503 when matcher throws and short track needs no matcher call`() =
+        testApplication {
+            val failing = WalkMapMatcher { throw MapMatchingException("OSRM request failed") }
+            installApp(walkMapMatcher = failing)
+            val id = client.startWalk()
+            client.post("/api/v1/walks/$id/track-points:batch") {
+                bearer(aliceToken)
+                contentType(ContentType.Application.Json)
+                setBody(
+                    """{"points":[
+                      {"seq":0,"latitude":55.7500,"longitude":37.6100,"recordedAt":"2026-05-01T09:00:00Z"},
+                      {"seq":1,"latitude":55.7501,"longitude":37.6100,"recordedAt":"2026-05-01T09:00:10Z"}
+                    ]}"""
+                )
+            }
+            val response = client.get("/api/v1/walks/$id/matched-track") { bearer(aliceToken) }
+            assertEquals(HttpStatusCode.ServiceUnavailable, response.status, response.bodyAsText())
+
+            val shortId = client.startWalk()
+            client.post("/api/v1/walks/$shortId/track-points:batch") {
+                bearer(aliceToken)
+                contentType(ContentType.Application.Json)
+                setBody(
+                    """{"points":[
+                      {"seq":0,"latitude":55.7500,"longitude":37.6100,"recordedAt":"2026-05-01T09:00:00Z"}
+                    ]}"""
+                )
+            }
+            val short = client.get("/api/v1/walks/$shortId/matched-track") { bearer(aliceToken) }
+            assertEquals(HttpStatusCode.OK, short.status, short.bodyAsText())
+            assertEquals(1L, jsonOf(short.bodyAsText()).number("sourcePointCount"))
+            assertEquals(0, jsonOf(short.bodyAsText()).array("runs").size)
+        }
 }

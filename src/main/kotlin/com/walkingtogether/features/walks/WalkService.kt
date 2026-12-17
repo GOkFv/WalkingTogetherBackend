@@ -9,12 +9,19 @@ import com.walkingtogether.features.walks.models.TrackPointsBatchResponse
 import com.walkingtogether.features.walks.models.UpdateWalkRequest
 import com.walkingtogether.features.walks.models.WalkDto
 import com.walkingtogether.features.walks.models.WalkListResponse
+import com.walkingtogether.features.walks.models.MatchedTrackPointDto
+import com.walkingtogether.features.walks.models.MatchedTrackResponse
+import com.walkingtogether.features.walks.models.MatchedTrackRunDto
 import com.walkingtogether.features.walks.models.WalkQualityDto
 import com.walkingtogether.features.walks.models.WalkTrackPointDto
 import com.walkingtogether.features.walks.models.WalkTrackPointsResponse
+import com.walkingtogether.core.http.ApiException
+import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.slf4j.LoggerFactory
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 
@@ -26,6 +33,7 @@ class WalkService(
     private val repository: WalkRepository,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val clock: () -> OffsetDateTime = { OffsetDateTime.now(ZoneOffset.UTC) },
+    private val mapMatcher: WalkMapMatcher? = null,
 ) {
 
     suspend fun create(userId: Long, request: CreateWalkRequest): WalkDto = withContext(ioDispatcher) {
@@ -128,6 +136,78 @@ class WalkService(
             TrackQualityCalculator.calculate(id, repository.listTrackPoints(id))
         }
 
+    /**
+     * Best-effort snap-to-roads for a stored track (`GET /walks/{id}/matched-track`).
+     * Owner only. The original points are never modified; the response is a
+     * derived polyline with timestamps interpolated from the input samples.
+     * If OSRM is disabled/unavailable → 503, the client keeps its smoothed track.
+     */
+    suspend fun matchedTrack(userId: Long, id: Long): MatchedTrackResponse =
+        withContext(ioDispatcher) {
+            val current = repository.findActiveById(id) ?: throw notFound()
+            requireOwner(current, userId)
+            val points = repository.listTrackPoints(id)
+            if (points.size < 2) {
+                return@withContext MatchedTrackResponse(id, emptyList(), points.size)
+            }
+            val matcher = mapMatcher ?: throw ApiException(
+                HttpStatusCode.ServiceUnavailable,
+                "map_matching_unavailable",
+                "Map matching is temporarily unavailable",
+            )
+            val runs = ArrayList<MapMatchRun>()
+            for (planned in WalkMapMatchingPlanner.plan(points)) {
+                val input = planned.map { point ->
+                    MapMatchInputPoint(
+                        latitude = point.latitude,
+                        longitude = point.longitude,
+                        timeMillis = point.recordedAt.toInstant().toEpochMilli(),
+                        accuracyMeters = point.accuracy,
+                    )
+                }
+                try {
+                    runs += matcher.match(input)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: MapMatchingException) {
+                    logger.warn("Map matching failed for walk {}: {}", id, e.message)
+                    throw ApiException(
+                        HttpStatusCode.ServiceUnavailable,
+                        "map_matching_unavailable",
+                        "Map matching is temporarily unavailable",
+                    )
+                } catch (e: Exception) {
+                    logger.warn(
+                        "Map matching unexpected failure for walk {}: {}: {}",
+                        id,
+                        e.javaClass.simpleName,
+                        e.message,
+                    )
+                    throw ApiException(
+                        HttpStatusCode.ServiceUnavailable,
+                        "map_matching_unavailable",
+                        "Map matching is temporarily unavailable",
+                    )
+                }
+            }
+            MatchedTrackResponse(
+                walkId = id,
+                runs = runs.map { run ->
+                    MatchedTrackRunDto(
+                        samples = run.samples.map { sample ->
+                            MatchedTrackPointDto(
+                                latitude = sample.latitude,
+                                longitude = sample.longitude,
+                                timeMillis = sample.timeMillis,
+                            )
+                        },
+                        confidence = run.confidence,
+                    )
+                },
+                sourcePointCount = points.size,
+            )
+        }
+
     suspend fun history(userId: Long, limit: Int, offset: Int): WalkListResponse {
         val page = WalkValidation.validatePage(limit, offset)
         val (items, total) = withContext(ioDispatcher) {
@@ -148,6 +228,10 @@ class WalkService(
     }
 
     private fun notFound() = NotFoundException("Walk not found")
+
+    private companion object {
+        private val logger = LoggerFactory.getLogger(WalkService::class.java)
+    }
 }
 
 // ---------------------------------------------------------------------------
