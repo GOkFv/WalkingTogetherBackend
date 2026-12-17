@@ -36,7 +36,7 @@ $env:DB_PASSWORD = 'walking123'
 - Секреты — только env (`JWT_SECRET`, `DB_PASSWORD`, `RUSTORE_PUSH_SERVICE_TOKEN`); `.env` не коммитить, обновляй `.env.example`. Пустые `RUSTORE_PUSH_PROJECT_ID`/`RUSTORE_PUSH_SERVICE_TOKEN` → push disabled (no-op), старт не блокируют.
 - JWT `userId` — `Long`; `users.id` — `BIGINT`; пароли — BCrypt cost 12.
 - Ошибки — JSON `{error, message}` через `StatusPages`; не свети стектрейсы.
-- Перед PR: `gradlew clean build` + `gradlew test` (274 теста), без реальных секретов.
+- Перед PR: `gradlew clean build` + `gradlew test` (280 тестов), без реальных секретов.
 
 ## Известные остатки
 

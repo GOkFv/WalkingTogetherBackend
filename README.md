@@ -1,7 +1,7 @@
 # 🚶 Walking Together Backend
 
 > **AI/DSH:** контекст и правила — [`AGENTS.md`](AGENTS.md), общий контекст — [`../AGENTS.md`](../AGENTS.md).
-> Актуальное состояние: Flyway V1/V2/V3/V4/V5/V6/V7, env-конфиг, `/health`, `/api/v1/routes` (+ участники, инвайты, чат polling + WebSocket по маршруту и по всем маршрутам пользователя, read-статусы чата), `/api/v1/walks` (+ правка title, soft delete, чтение трека), медиа пользователя `/api/v1/media` (фото/видео на диске, Flyway V5), RuStore Push для сообщений чата (FCM не используется), лента «Места» `/api/v1/places/feed` (+ публичные обложки `/place-images/{name}.jpg`), серверный профиль `/api/v1/profile` (+ `/profile/avatar`; Flyway V6/V7), 274 теста.
+> Актуальное состояние: Flyway V1/V2/V3/V4/V5/V6/V7, env-конфиг, `/health`, `/api/v1/routes` (+ участники, инвайты, чат polling + WebSocket по маршруту и по всем маршрутам пользователя, read-статусы чата), `/api/v1/walks` (+ правка title, soft delete, чтение трека), медиа пользователя `/api/v1/media` (фото/видео на диске, Flyway V5), RuStore Push для сообщений чата (FCM не используется), лента «Места» `/api/v1/places/feed` (+ публичные обложки `/place-images/{name}.jpg`), серверный профиль `/api/v1/profile` (+ `/profile/avatar`; Flyway V6/V7), 280 тестов.
 
 Backend-сервер для мобильного приложения **Walking Together** — платформы для совместных прогулок, создания маршрутов и поиска спутников.
 
@@ -537,6 +537,7 @@ DELETE /api/v1/media/{id}             -> 204
 * [x] Медиа пользователя: загрузка фото/видео (multipart), список, owner-only скачивание, soft delete (Flyway V5 `user_media`, файлы в `MEDIA_ROOT`)
 * [x] Лента «Места»: `GET /api/v1/places/feed` (JWT) — 47 мест Санкт-Петербурга, 5 маршрутов и 5 подборок для встреч из `resources/places/feed.json`; обложки `GET /place-images/{slug}.jpg` без JWT; фото Wikimedia Commons с атрибуцией
 * [x] Серверный профиль: `GET/PUT /api/v1/profile` (JWT, владелец) — имя, пол (`MALE`/`FEMALE`/`OTHER`/null), день и месяц рождения + необязательный год, «О себе» (≤300), интересы; `age` и `zodiac` вычисляются, возрастных ограничений нет (валидны все реальные даты не в будущем). `GET/PUT /api/v1/profile/avatar` — JPEG ≤1 МБ в base64, `avatarUpdatedAt` для синхронизации; таблицы `users` (+5 nullable-колонок), `user_interests`, `user_avatars`; email и `emailVerified` только для чтения до отдельного flow подтверждения почты
+* [x] Почта: `POST /api/v1/profile/email/{verify,change}/{request,confirm}` (JWT) — 6-значный код по SMTP (Yandex/Mail.ru, env `MAIL_*`), соль+SHA-256 в `email_verification_codes` (V8), TTL 10 минут, повтор через 60 с, 5 попыток; смена почты требует текущий пароль и подтверждения нового адреса; `users.email` меняется только после кода
 * [ ] Уведомления
 * [ ] Rate limiting на `/auth/*`
 
