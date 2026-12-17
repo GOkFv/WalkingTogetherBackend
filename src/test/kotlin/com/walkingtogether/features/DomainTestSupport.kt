@@ -18,6 +18,8 @@ import com.walkingtogether.features.media.MediaStorage
 import com.walkingtogether.features.participants.InMemoryParticipantRepository
 import com.walkingtogether.features.participants.ParticipantRepository
 import com.walkingtogether.features.participants.ParticipantService
+import com.walkingtogether.features.profile.ExposedProfileRepository
+import com.walkingtogether.features.profile.ProfileService
 import com.walkingtogether.features.push.InMemoryPushTokenRepository
 import com.walkingtogether.features.push.NoopPushSender
 import com.walkingtogether.features.push.PushSender
@@ -84,6 +86,7 @@ fun ApplicationTestBuilder.installDomainApp(
     // inject their own service with a dedicated temp dir and small limits.
     mediaService: MediaService = defaultMediaService(routeRepository, walkRepository),
     walkMapMatcher: WalkMapMatcher? = null,
+    profileService: ProfileService = ProfileService(ExposedProfileRepository()),
 ) {
     application {
         configureHttp(
@@ -107,6 +110,7 @@ fun ApplicationTestBuilder.installDomainApp(
             pushTokenRepository = pushTokenRepository,
             pushSender = pushSender,
             mediaService = mediaService,
+            profileService = profileService,
         )
     }
 }

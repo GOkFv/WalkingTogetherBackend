@@ -21,6 +21,9 @@ import com.walkingtogether.features.participants.ParticipantService
 import com.walkingtogether.features.participants.participantRoutes
 import com.walkingtogether.features.places.placeImageRoutes
 import com.walkingtogether.features.places.placesRoutes
+import com.walkingtogether.features.profile.ExposedProfileRepository
+import com.walkingtogether.features.profile.ProfileService
+import com.walkingtogether.features.profile.profileRoutes
 import com.walkingtogether.features.push.ChatPushNotifier
 import com.walkingtogether.features.push.ExposedPushTokenRepository
 import com.walkingtogether.features.push.NoopPushSender
@@ -69,6 +72,7 @@ fun Application.configureRouting(
         routeRepository = ExposedRouteRepository(),
         walkRepository = ExposedWalkRepository(),
     ),
+    profileService: ProfileService = ProfileService(ExposedProfileRepository()),
 ) {
     routing {
         get("/health") {
@@ -99,6 +103,7 @@ fun Application.configureRouting(
                 pushRoutes(pushTokenService)
                 mediaRoutes(mediaService)
                 placesRoutes()
+                profileRoutes(profileService)
             }
 
             // Registered outside `authenticate("auth-jwt")`: the handshake also

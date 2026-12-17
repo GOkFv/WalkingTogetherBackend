@@ -16,6 +16,8 @@ import com.walkingtogether.features.media.MediaService
 import com.walkingtogether.features.media.MediaStorage
 import com.walkingtogether.features.participants.ExposedParticipantRepository
 import com.walkingtogether.features.participants.ParticipantService
+import com.walkingtogether.features.profile.ExposedProfileRepository
+import com.walkingtogether.features.profile.ProfileService
 import com.walkingtogether.features.push.ChatPushNotifier
 import com.walkingtogether.features.push.ExposedPushTokenRepository
 import com.walkingtogether.features.push.NoopPushSender
@@ -133,6 +135,7 @@ fun Application.configureHttp(
         routeRepository = ExposedRouteRepository(),
         walkRepository = ExposedWalkRepository(),
     ),
+    profileService: ProfileService = ProfileService(ExposedProfileRepository()),
 ) {
     configureSerialization()
     configureHttpPlugins()
@@ -150,5 +153,6 @@ fun Application.configureHttp(
         pushTokenService = pushTokenService,
         chatPushNotifier = chatPushNotifier,
         mediaService = mediaService,
+        profileService = profileService,
     )
 }
