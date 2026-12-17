@@ -1,0 +1,1200 @@
+{
+  "city": "Санкт-Петербург",
+  "updatedAt": "2026-12-17",
+  "places": [
+    {
+      "id": "winter-palace",
+      "category": "ATTRACTION",
+      "title": "Эрмитаж",
+      "subtitle": "Зимний дворец и одна из крупнейших коллекций искусства",
+      "description": "Бывшая резиденция российских императоров на Дворцовой площади. Сегодня это один из крупнейших музеев мира: парадные залы, картины старых мастеров, античность и знаменитые часы «Павлин».",
+      "latitude": 59.9402778,
+      "longitude": 30.3138889,
+      "tags": [
+        "музей",
+        "дворец",
+        "искусство"
+      ],
+      "photo": {
+        "url": "/place-images/winter-palace.jpg",
+        "author": "Ivan Smelov",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:%D0%97%D0%B8%D0%BC%D0%BD%D0%B8%D0%B9_%D0%B4%D0%B2%D0%BE%D1%80%D0%B5%D1%86_%D0%BE%D1%81%D0%B5%D0%BD%D1%8C%D1%8E.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%97%D0%B8%D0%BC%D0%BD%D0%B8%D0%B9_%D0%B4%D0%B2%D0%BE%D1%80%D0%B5%D1%86"
+    },
+    {
+      "id": "isaac-cathedral",
+      "category": "ATTRACTION",
+      "title": "Исаакиевский собор",
+      "subtitle": "Крупнейший собор города и смотровая площадка над центром",
+      "description": "Один из крупнейших соборов России и главный силуэт Исаакиевской площади. Внутри — мозаика и роспись, а с колоннады открывается панорама центра.",
+      "latitude": 59.934047,
+      "longitude": 30.30595,
+      "tags": [
+        "собор",
+        "архитектура",
+        "вид"
+      ],
+      "photo": {
+        "url": "/place-images/isaac-cathedral.jpg",
+        "author": "Florstein (Telegram:WikiPhoto.Space)",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:Saint_Isaac%27s_Cathedral_in_SPB.jpeg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%98%D1%81%D0%B0%D0%B0%D0%BA%D0%B8%D0%B5%D0%B2%D1%81%D0%BA%D0%B8%D0%B9_%D1%81%D0%BE%D0%B1%D0%BE%D1%80"
+    },
+    {
+      "id": "savior-on-blood",
+      "category": "ATTRACTION",
+      "title": "Спас на Крови",
+      "subtitle": "Храм-памятник с разноцветными куполами",
+      "description": "Храм-памятник на месте гибели Александра II, похожий на сказочный терем. Мозаики и разноцветные купола — один из самых узнаваемых образов города.",
+      "latitude": 59.9401611,
+      "longitude": 30.3285972,
+      "tags": [
+        "собор",
+        "мозаика",
+        "история"
+      ],
+      "photo": {
+        "url": "/place-images/savior-on-blood.jpg",
+        "author": "AndreyWi",
+        "license": "CC BY-SA 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:%D0%A1%D0%BE%D0%B1%D0%BE%D1%80_%D0%92%D0%BE%D1%81%D0%BA%D1%80%D0%B5%D1%81%D0%B5%D0%BD%D0%B8%D1%8F_%D0%A5%D1%80%D0%B8%D1%81%D1%82%D0%BE%D0%B2%D0%B0_1.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%A1%D0%BF%D0%B0%D1%81_%D0%BD%D0%B0_%D0%9A%D1%80%D0%BE%D0%B2%D0%B8"
+    },
+    {
+      "id": "peter-paul-fortress",
+      "category": "ATTRACTION",
+      "title": "Петропавловская крепость",
+      "subtitle": "Старейшая крепость города на Заячьем острове",
+      "description": "Внутри — Петропавловский собор с усыпальницей императоров, музей истории города и вид на Неву. Отсюда удобно начинать знакомство с Петербургом.",
+      "latitude": 59.95,
+      "longitude": 30.317,
+      "tags": [
+        "крепость",
+        "история",
+        "вид"
+      ],
+      "photo": {
+        "url": "/place-images/peter-paul-fortress.jpg",
+        "author": "Godot13",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:RUS-2016-Aerial-SPB-Peter_and_Paul_Fortress_02.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%9F%D0%B5%D1%82%D1%80%D0%BE%D0%BF%D0%B0%D0%B2%D0%BB%D0%BE%D0%B2%D1%81%D0%BA%D0%B0%D1%8F_%D0%BA%D1%80%D0%B5%D0%BF%D0%BE%D1%81%D1%82%D1%8C"
+    },
+    {
+      "id": "kazan-cathedral",
+      "category": "ATTRACTION",
+      "title": "Казанский собор",
+      "subtitle": "Классицистический собор с знаменитой колоннадой",
+      "description": "Величественный собор на Невском проспекте. Колоннада, скульптуры и памятники Кутузову и Барклаю-де-Толли со стороны канала — один из парадных видов города.",
+      "latitude": 59.9342278,
+      "longitude": 30.3245944,
+      "tags": [
+        "собор",
+        "архитектура",
+        "Невский"
+      ],
+      "photo": {
+        "url": "/place-images/kazan-cathedral.jpg",
+        "author": "This Photo was taken by Wolfgang Moroder. Feel free to use my photos, but please mention me as the author and send me a ",
+        "license": "CC BY-SA 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:Kazan_Cathedral_Saint_Petersburg.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%9A%D0%B0%D0%B7%D0%B0%D0%BD%D1%81%D0%BA%D0%B8%D0%B9_%D1%81%D0%BE%D0%B1%D0%BE%D1%80_(%D0%A1%D0%B0%D0%BD%D0%BA%D1%82-%D0%9F%D0%B5%D1%82%D0%B5%D1%80%D0%B1%D1%83%D1%80%D0%B3)"
+    },
+    {
+      "id": "kunstkamera",
+      "category": "ATTRACTION",
+      "title": "Кунсткамера",
+      "subtitle": "Первый музей России",
+      "description": "Основанная Петром I Кунсткамера сегодня — Музей антропологии и этнографии. Старинные коллекции, редкости и вид на Неву делают её необычным пунктом прогулки.",
+      "latitude": 59.94167,
+      "longitude": 30.30444,
+      "tags": [
+        "музей",
+        "этнография",
+        "Пётр I"
+      ],
+      "photo": {
+        "url": "/place-images/kunstkamera.jpg",
+        "author": "Ad Meskens",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:Saint_Petersburg_Kunstkamera_from_Neva.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%9A%D1%83%D0%BD%D1%81%D1%82%D0%BA%D0%B0%D0%BC%D0%B5%D1%80%D0%B0"
+    },
+    {
+      "id": "summer-garden",
+      "category": "ATTRACTION",
+      "title": "Летний сад",
+      "subtitle": "Первый регулярный сад Петербурга",
+      "description": "Сад на острове между Фонтанкой и Мойкой, разбитый при Петре I. Фонтаны, мраморные скульптуры и старые липы — приятное место для неспешной прогулки.",
+      "latitude": 59.94472,
+      "longitude": 30.33556,
+      "tags": [
+        "сад",
+        "фонтаны",
+        "тихо"
+      ],
+      "photo": {
+        "url": "/place-images/summer-garden.jpg",
+        "author": "George Shuklin",
+        "license": "CC BY-SA 1.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/1.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:%D0%92%D1%85%D0%BE%D0%B4_%D0%B2_%D0%9B%D0%B5%D1%82%D0%BD%D0%B8%D0%B9_%D1%81%D0%B0%D0%B4.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%9B%D0%B5%D1%82%D0%BD%D0%B8%D0%B9_%D1%81%D0%B0%D0%B4"
+    },
+    {
+      "id": "russian-museum",
+      "category": "ATTRACTION",
+      "title": "Русский музей",
+      "subtitle": "Крупнейшее собрание русского искусства",
+      "description": "Музей в Михайловском дворце, где собраны иконы, парадные портреты, пейзажи и полотна Айвазовского, Репина и других мастеров.",
+      "latitude": 59.9386111,
+      "longitude": 30.3322222,
+      "tags": [
+        "музей",
+        "искусство",
+        "дворец"
+      ],
+      "photo": {
+        "url": "/place-images/russian-museum.jpg",
+        "author": "A.Savin",
+        "license": "CC BY-SA 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:Spb_06-2012_MichaelPalace.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%9C%D0%B8%D1%85%D0%B0%D0%B9%D0%BB%D0%BE%D0%B2%D1%81%D0%BA%D0%B8%D0%B9_%D0%B4%D0%B2%D0%BE%D1%80%D0%B5%D1%86"
+    },
+    {
+      "id": "smolny-cathedral",
+      "category": "ATTRACTION",
+      "title": "Смольный собор",
+      "subtitle": "Голубой с белым собор в Смольном монастыре",
+      "description": "Стройный барочный собор и часть Смольного монастыря. Один из самых фотогеничных силуэтов города; к нему приятно подойти со стороны набережной.",
+      "latitude": 59.948875,
+      "longitude": 30.3955889,
+      "tags": [
+        "собор",
+        "барокко",
+        "архитектура"
+      ],
+      "photo": {
+        "url": "/place-images/smolny-cathedral.jpg",
+        "author": "George Shuklin",
+        "license": "CC BY-SA 1.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/1.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:%D0%A1%D0%BC%D0%BE%D0%BB%D1%8C%D0%BD%D1%8B%D0%B9_%D1%81%D0%BE%D0%B1%D0%BE%D1%80_2.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%A1%D0%BC%D0%BE%D0%BB%D1%8C%D0%BD%D1%8B%D0%B9_%D1%81%D0%BE%D0%B1%D0%BE%D1%80"
+    },
+    {
+      "id": "alexander-nevsky-lavra",
+      "category": "ATTRACTION",
+      "title": "Александро-Невская лавра",
+      "subtitle": "Монастырь в конце Невского проспекта",
+      "description": "Александро-Невская лавра основана Петром I. Главные точки — Троицкий собор, митрополичьи покои и некрополь. Вход на территорию свободный, но это действующий монастырь.",
+      "latitude": 59.91972,
+      "longitude": 30.38861,
+      "tags": [
+        "монастырь",
+        "история",
+        "архитектура"
+      ],
+      "photo": {
+        "url": "/place-images/alexander-nevsky-lavra.jpg",
+        "author": "Godot13",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:RUS-2016-Aerial-SPB-Alexander_Nevsky_Lavra.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%90%D0%BB%D0%B5%D0%BA%D1%81%D0%B0%D0%BD%D0%B4%D1%80%D0%BE-%D0%9D%D0%B5%D0%B2%D1%81%D0%BA%D0%B0%D1%8F_%D0%BB%D0%B0%D0%B2%D1%80%D0%B0"
+    },
+    {
+      "id": "mariinsky-theatre",
+      "category": "ATTRACTION",
+      "title": "Мариинский театр",
+      "subtitle": "Легендарный театр оперы и балета",
+      "description": "Мариинский театр на Театральной площади — один из главных музыкальных театров России. Даже без спектакля интересен его фасад и окрестные улицы.",
+      "latitude": 59.9255556,
+      "longitude": 30.2961111,
+      "tags": [
+        "театр",
+        "музыка",
+        "архитектура"
+      ],
+      "photo": {
+        "url": "/place-images/mariinsky-theatre.jpg",
+        "author": "Nikolai Bulykin",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:%D0%A1%D0%B0%D0%BD%D0%BA%D1%82-%D0%9F%D0%B5%D1%82%D0%B5%D1%80%D0%B1%D1%83%D1%80%D0%B3,_%D0%9C%D0%B0%D1%80%D0%B8%D0%B8%D0%BD%D1%81%D0%BA%D0%B8%D0%B9_%D1%82%D0%B5%D0%B0%D1%82%D1%80,_%D1%84%D0%B0%D1%81%D0%B0%D0%B4_(edited_version).jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%9C%D0%B0%D1%80%D0%B8%D0%B8%D0%BD%D1%81%D0%BA%D0%B8%D0%B9_%D1%82%D0%B5%D0%B0%D1%82%D1%80"
+    },
+    {
+      "id": "yusupov-palace",
+      "category": "ATTRACTION",
+      "title": "Юсуповский дворец",
+      "subtitle": "Дворец Юсуповых на Мойке",
+      "description": "Богатые интерьеры и история одной из самых известных аристократических семей России. Дворец известен в том числе событиями, связанными с именем Распутина.",
+      "latitude": 59.929389,
+      "longitude": 30.2989222,
+      "tags": [
+        "дворец",
+        "интерьеры",
+        "история"
+      ],
+      "photo": {
+        "url": "/place-images/yusupov-palace.jpg",
+        "author": "Ninaras",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:Yusupov_Palace_on_the_Moika_River,_Saint_Petersburg.JPG"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%94%D0%B2%D0%BE%D1%80%D0%B5%D1%86_%D0%AE%D1%81%D1%83%D0%BF%D0%BE%D0%B2%D1%8B%D1%85_%D0%BD%D0%B0_%D0%9C%D0%BE%D0%B9%D0%BA%D0%B5"
+    },
+    {
+      "id": "faberge-museum",
+      "category": "ATTRACTION",
+      "title": "Музей Фаберже",
+      "subtitle": "Коллекция яиц Фаберже и ювелирное искусство",
+      "description": "Музей в Шуваловском дворце на Фонтанке. Небольшая, но насыщенная экспозиция с яйцами Фаберже и предметами ювелирного искусства.",
+      "latitude": 59.93444,
+      "longitude": 30.34306,
+      "tags": [
+        "музей",
+        "искусство",
+        "ювелирное"
+      ],
+      "photo": null,
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%9C%D1%83%D0%B7%D0%B5%D0%B9_%D0%A4%D0%B0%D0%B1%D0%B5%D1%80%D0%B6%D0%B5_%D0%B2_%D0%A1%D0%B0%D0%BD%D0%BA%D1%82-%D0%9F%D0%B5%D1%82%D0%B5%D1%80%D0%B1%D1%83%D1%80%D0%B3%D0%B5"
+    },
+    {
+      "id": "aurora-cruiser",
+      "category": "ATTRACTION",
+      "title": "Крейсер «Аврора»",
+      "subtitle": "Крейсер-музей на Неве",
+      "description": "Легендарный крейсер «Аврора» у Петроградской стороны. Можно подняться на борт, увидеть корабельные интерьеры и орудия, а также оценить Неву с палубы.",
+      "latitude": 59.95528,
+      "longitude": 30.33806,
+      "tags": [
+        "корабль",
+        "музей",
+        "история"
+      ],
+      "photo": {
+        "url": "/place-images/aurora-cruiser.jpg",
+        "author": "Никонико962",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:%D0%9A%D1%80%D0%B5%D0%B9%D1%81%D0%B5%D1%80_1-%D0%B3%D0%BE_%D1%80%D0%B0%D0%BD%D0%B3%D0%B0_%D0%91%D0%B0%D0%BB%D1%82%D0%B8%D0%B9%D1%81%D0%BA%D0%BE%D0%B3%D0%BE_%D1%84%D0%BB%D0%BE%D1%82%D0%B0_%C2%AB%D0%90%D0%B2%D1%80%D0%BE%D1%80%D0%B0%C2%BB_%D0%B2_%D0%9F%D0%B5%D1%82%D0%B5%D1%80%D0%B1%D1%83%D1%80%D0%B3%D0%B5_2022_04.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%90%D0%B2%D1%80%D0%BE%D1%80%D0%B0_(%D0%BA%D1%80%D0%B5%D0%B9%D1%81%D0%B5%D1%80)"
+    },
+    {
+      "id": "palace-square",
+      "category": "ATTRACTION",
+      "title": "Дворцовая площадь",
+      "subtitle": "Главная площадь города",
+      "description": "Дворцовая площадь с Александровской колонной в центре. Её обрамляют Зимний дворец и здание Главного штаба; особенно красиво здесь вечером.",
+      "latitude": 59.9390278,
+      "longitude": 30.3157778,
+      "tags": [
+        "площадь",
+        "архитектура",
+        "центр"
+      ],
+      "photo": {
+        "url": "/place-images/palace-square.jpg",
+        "author": "Godot13",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:RUS-2016-Aerial-SPB-Winter_Palace.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%94%D0%B2%D0%BE%D1%80%D1%86%D0%BE%D0%B2%D0%B0%D1%8F_%D0%BF%D0%BB%D0%BE%D1%89%D0%B0%D0%B4%D1%8C"
+    },
+    {
+      "id": "admiralty",
+      "category": "ATTRACTION",
+      "title": "Главное адмиралтейство",
+      "subtitle": "Здание с золотым шпилем — символ города",
+      "description": "Главное адмиралтейство определяет облик набережной Невы. Его шпиль виден с многих улиц, а сквер и вид на реку делают место приятным для прогулки.",
+      "latitude": 59.9374583,
+      "longitude": 30.30855,
+      "tags": [
+        "архитектура",
+        "символ",
+        "Нева"
+      ],
+      "photo": {
+        "url": "/place-images/admiralty.jpg",
+        "author": "Florstein (Telegram:WikiPhoto.Space)",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:Admiralty_SPB.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%93%D0%BB%D0%B0%D0%B2%D0%BD%D0%BE%D0%B5_%D0%B0%D0%B4%D0%BC%D0%B8%D1%80%D0%B0%D0%BB%D1%82%D0%B5%D0%B9%D1%81%D1%82%D0%B2%D0%BE"
+    },
+    {
+      "id": "mikhailovsky-castle",
+      "category": "ATTRACTION",
+      "title": "Михайловский замок",
+      "subtitle": "Необычный императорский замок",
+      "description": "Михайловский, он же Инженерный, замок — бывшая резиденция Павла I. Он стоит на границе Летнего сада и Михайловского сада; рядом — Русский музей.",
+      "latitude": 59.940417,
+      "longitude": 30.337639,
+      "tags": [
+        "замок",
+        "история",
+        "архитектура"
+      ],
+      "photo": {
+        "url": "/place-images/mikhailovsky-castle.jpg",
+        "author": "Godot13",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:St_Michael%27s_Castle_(aerial,_2016).jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%9C%D0%B8%D1%85%D0%B0%D0%B9%D0%BB%D0%BE%D0%B2%D1%81%D0%BA%D0%B8%D0%B9_%D0%B7%D0%B0%D0%BC%D0%BE%D0%BA"
+    },
+    {
+      "id": "stroganov-palace",
+      "category": "ATTRACTION",
+      "title": "Строгановский дворец",
+      "subtitle": "Дворец на углу Невского и Мойки",
+      "description": "Строгановский дворец — памятник елизаветинского барокко и филиал Русского музея. Интересны не только залы, но и фасад с угловым балконом.",
+      "latitude": 59.9357361,
+      "longitude": 30.3206722,
+      "tags": [
+        "дворец",
+        "барокко",
+        "музей"
+      ],
+      "photo": {
+        "url": "/place-images/stroganov-palace.jpg",
+        "author": "George Shuklin (talk)",
+        "license": "CC BY-SA 1.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/1.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:%D0%A1%D1%82%D1%80%D0%BE%D0%B3%D0%B0%D0%BD%D0%BE%D0%B2%D1%81%D0%BA%D0%B8%D0%B9_%D0%B4%D0%B2%D0%BE%D1%80%D0%B5%D1%86_(2).jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%A1%D1%82%D1%80%D0%BE%D0%B3%D0%B0%D0%BD%D0%BE%D0%B2%D1%81%D0%BA%D0%B8%D0%B9_%D0%B4%D0%B2%D0%BE%D1%80%D0%B5%D1%86"
+    },
+    {
+      "id": "leningrad-zoo",
+      "category": "ATTRACTION",
+      "title": "Ленинградский зоопарк",
+      "subtitle": "Один из старейших зоопарков России",
+      "description": "Ленинградский зоопарк расположен в Александровском парке. Здесь живут сотни видов животных, а рядом — Петропавловская крепость и удобные выходы к метро.",
+      "latitude": 59.95353,
+      "longitude": 30.30846,
+      "tags": [
+        "зоопарк",
+        "с детьми",
+        "парк"
+      ],
+      "photo": {
+        "url": "/place-images/leningrad-zoo.jpg",
+        "author": "A.Savin",
+        "license": "CC BY-SA 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:Zoo_SPB_entrance.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%9B%D0%B5%D0%BD%D0%B8%D0%BD%D0%B3%D1%80%D0%B0%D0%B4%D1%81%D0%BA%D0%B8%D0%B9_%D0%B7%D0%BE%D0%BE%D0%BF%D0%B0%D1%80%D0%BA"
+    },
+    {
+      "id": "oceanarium",
+      "category": "ATTRACTION",
+      "title": "Океанариум",
+      "subtitle": "Морские обитатели под одной крышей",
+      "description": "Океанариум с обитателями морей и пресных водоёмов: рыбы, скаты, акулы и другие животные. Популярное место для семейного визита.",
+      "latitude": 59.9191,
+      "longitude": 30.3389,
+      "tags": [
+        "океанариум",
+        "с детьми",
+        "море"
+      ],
+      "photo": {
+        "url": "/place-images/oceanarium.jpg",
+        "author": "Obakeneko",
+        "license": "CC BY 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:Saint_Petersburg_Oceanarium.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%9E%D0%BA%D0%B5%D0%B0%D0%BD%D0%B0%D1%80%D0%B8%D1%83%D0%BC_(%D0%A1%D0%B0%D0%BD%D0%BA%D1%82-%D0%9F%D0%B5%D1%82%D0%B5%D1%80%D0%B1%D1%83%D1%80%D0%B3)"
+    },
+    {
+      "id": "naval-museum",
+      "category": "ATTRACTION",
+      "title": "Центральный военно-морской музей",
+      "subtitle": "Один из старейших морских музеев страны",
+      "description": "Центральный военно-морской музей посвящён истории флота — от петровских времён до наших дней. В экспозиции модели кораблей, оружие и морские приборы.",
+      "latitude": 59.93,
+      "longitude": 30.2935,
+      "tags": [
+        "музей",
+        "флот",
+        "история"
+      ],
+      "photo": {
+        "url": "/place-images/naval-museum.jpg",
+        "author": "A.Savin",
+        "license": "FAL",
+        "licenseUrl": "http://artlibre.org/licence/lal/en",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:Spb_06-2017_img34_Central_Naval_Museum.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%A6%D0%B5%D0%BD%D1%82%D1%80%D0%B0%D0%BB%D1%8C%D0%BD%D1%8B%D0%B9_%D0%B2%D0%BE%D0%B5%D0%BD%D0%BD%D0%BE-%D0%BC%D0%BE%D1%80%D1%81%D0%BA%D0%BE%D0%B9_%D0%BC%D1%83%D0%B7%D0%B5%D0%B9_%D0%B8%D0%BC%D0%B5%D0%BD%D0%B8_%D0%B8%D0%BC%D0%BF%D0%B5%D1%80%D0%B0%D1%82%D0%BE%D1%80%D0%B0_%D0%9F%D0%B5%D1%82%D1%80%D0%B0_%D0%92%D0%B5%D0%BB%D0%B8%D0%BA%D0%BE%D0%B3%D0%BE"
+    },
+    {
+      "id": "nevsky-prospect",
+      "category": "ATTRACTION",
+      "title": "Невский проспект",
+      "subtitle": "Главная улица Петербурга",
+      "description": "Невский проспект тянется примерно на 4,5 км — от Адмиралтейства до Александро-Невской лавры. Вдоль него сосредоточены архитектура, магазины, кафе и главные городские виды.",
+      "latitude": 59.93667,
+      "longitude": 30.315,
+      "tags": [
+        "улица",
+        "прогулка",
+        "архитектура"
+      ],
+      "photo": {
+        "url": "/place-images/nevsky-prospect.jpg",
+        "author": "Vasilii Martynov",
+        "license": "CC0",
+        "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:Nevsky_Prospekt_20240912_114912_MP.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%9D%D0%B5%D0%B2%D1%81%D0%BA%D0%B8%D0%B9_%D0%BF%D1%80%D0%BE%D1%81%D0%BF%D0%B5%D0%BA%D1%82"
+    },
+    {
+      "id": "singer-house",
+      "category": "ATTRACTION",
+      "title": "Дом Зингера",
+      "subtitle": "Дом компании «Зингер» и «Дом книги»",
+      "description": "Узнаваемое здание на углу Невского и канала Грибоедова со стеклянным куполом. Внутри работает «Дом книги» — один из самых известных книжных магазинов города.",
+      "latitude": 59.935667,
+      "longitude": 30.325917,
+      "tags": [
+        "архитектура",
+        "книги",
+        "Невский"
+      ],
+      "photo": {
+        "url": "/place-images/singer-house.jpg",
+        "author": "Florstein (Telegram:WikiPhoto.Space)",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:Singer_House_SPB_01.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%94%D0%BE%D0%BC_%D0%BA%D0%BE%D0%BC%D0%BF%D0%B0%D0%BD%D0%B8%D0%B8_%C2%AB%D0%97%D0%B8%D0%BD%D0%B3%D0%B5%D1%80%C2%BB"
+    },
+    {
+      "id": "peterhof",
+      "category": "ATTRACTION",
+      "title": "Петергоф",
+      "subtitle": "Императорская резиденция и фонтаны",
+      "description": "Загородная резиденция Петра I с Большим дворцом, парками и знаменитыми фонтанами. Сюда лучше закладывать полдня и приезжать в сезон фонтанов.",
+      "latitude": 59.88556,
+      "longitude": 29.90389,
+      "tags": [
+        "дворец",
+        "фонтаны",
+        "за городом"
+      ],
+      "photo": {
+        "url": "/place-images/peterhof.jpg",
+        "author": "Godot13",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:RUS-2016-Aerial-SPB-Peterhof_Palace.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%9F%D0%B5%D1%82%D0%B5%D1%80%D0%B3%D0%BE%D1%84_(%D0%B4%D0%B2%D0%BE%D1%80%D1%86%D0%BE%D0%B2%D0%BE-%D0%BF%D0%B0%D1%80%D0%BA%D0%BE%D0%B2%D1%8B%D0%B9_%D0%B0%D0%BD%D1%81%D0%B0%D0%BC%D0%B1%D0%BB%D1%8C)"
+    },
+    {
+      "id": "catherine-palace",
+      "category": "ATTRACTION",
+      "title": "Большой Екатерининский дворец",
+      "subtitle": "Большой дворец в Пушкине",
+      "description": "Барочная резиденция с парадными залами и Янтарной комнатой. Вокруг — Екатерининский парк; удобнее планировать отдельный день.",
+      "latitude": 59.71639,
+      "longitude": 30.39639,
+      "tags": [
+        "дворец",
+        "барокко",
+        "Янтарная комната"
+      ],
+      "photo": {
+        "url": "/place-images/catherine-palace.jpg",
+        "author": "Florstein (Telegram:WikiPhoto.Space)",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:Catherine_Palace_in_Tsarskoe_Selo.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%91%D0%BE%D0%BB%D1%8C%D1%88%D0%BE%D0%B9_%D0%95%D0%BA%D0%B0%D1%82%D0%B5%D1%80%D0%B8%D0%BD%D0%B8%D0%BD%D1%81%D0%BA%D0%B8%D0%B9_%D0%B4%D0%B2%D0%BE%D1%80%D0%B5%D1%86"
+    },
+    {
+      "id": "menshikov-palace",
+      "category": "ATTRACTION",
+      "title": "Меншиковский дворец",
+      "subtitle": "Один из первых каменных дворцов города",
+      "description": "Дворец первого губернатора Петербурга Александра Меншикова на Университетской набережной. Сейчас это филиал Эрмитажа с интерьерами петровской эпохи.",
+      "latitude": 59.93889,
+      "longitude": 30.29583,
+      "tags": [
+        "дворец",
+        "история",
+        "Эрмитаж"
+      ],
+      "photo": {
+        "url": "/place-images/menshikov-palace.jpg",
+        "author": "Florstein (Telegram:WikiPhoto.Space)",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:Menshikov_Palace_in_SPB.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%9C%D0%B5%D0%BD%D1%88%D0%B8%D0%BA%D0%BE%D0%B2%D1%81%D0%BA%D0%B8%D0%B9_%D0%B4%D0%B2%D0%BE%D1%80%D0%B5%D1%86_(%D0%A1%D0%B0%D0%BD%D0%BA%D1%82-%D0%9F%D0%B5%D1%82%D0%B5%D1%80%D0%B1%D1%83%D1%80%D0%B3)"
+    },
+    {
+      "id": "summer-palace-peter",
+      "category": "ATTRACTION",
+      "title": "Летний дворец Петра I",
+      "subtitle": "Маленькая резиденция Петра I в Летнем саду",
+      "description": "Один из немногих сохранившихся памятников петровского времени. Небольшой дворец внутри Летнего сада удобно осмотреть вместе с прогулкой по саду.",
+      "latitude": 59.9472222,
+      "longitude": 30.3361111,
+      "tags": [
+        "дворец",
+        "Пётр I",
+        "история"
+      ],
+      "photo": {
+        "url": "/place-images/summer-palace-peter.jpg",
+        "author": "Florstein (Telegram:WikiPhoto.Space)",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:Summer_Palace_of_Peter_I.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%9B%D0%B5%D1%82%D0%BD%D0%B8%D0%B9_%D0%B4%D0%B2%D0%BE%D1%80%D0%B5%D1%86_%D0%9F%D0%B5%D1%82%D1%80%D0%B0_I"
+    },
+    {
+      "id": "pavlovsk-palace",
+      "category": "ATTRACTION",
+      "title": "Павловский дворец",
+      "subtitle": "Дворец Павла I и пейзажный парк",
+      "description": "Павловский дворец и прилегающий парк — образец усадебной архитектуры и садового искусства. Внутри — парадные залы и коллекция декоративного искусства.",
+      "latitude": 59.685719,
+      "longitude": 30.453046,
+      "tags": [
+        "дворец",
+        "парк",
+        "за городом"
+      ],
+      "photo": {
+        "url": "/place-images/pavlovsk-palace.jpg",
+        "author": "Florstein (Telegram:WikiPhoto.Space)",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:Pavlovsky_Palace_01.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%9F%D0%B0%D0%B2%D0%BB%D0%BE%D0%B2%D1%81%D0%BA%D0%B8%D0%B9_%D0%B4%D0%B2%D0%BE%D1%80%D0%B5%D1%86"
+    },
+    {
+      "id": "new-holland",
+      "category": "INTERESTING",
+      "title": "Новая Голландия",
+      "subtitle": "Остров-кластер с кирпичной архитектурой",
+      "description": "Новая Голландия — бывший складской остров, превращённый в общественное пространство. Здесь приятно гулять среди кирпичных корпусов, сидеть у воды и заходить в кафе.",
+      "latitude": 59.929,
+      "longitude": 30.29,
+      "tags": [
+        "парк",
+        "набережная",
+        "городское пространство"
+      ],
+      "photo": {
+        "url": "/place-images/new-holland.jpg",
+        "author": "A.Savin",
+        "license": "FAL",
+        "licenseUrl": "http://artlibre.org/licence/lal/en",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:Spb_06-2017_img33_New_Holland.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%9D%D0%BE%D0%B2%D0%B0%D1%8F_%D0%93%D0%BE%D0%BB%D0%BB%D0%B0%D0%BD%D0%B4%D0%B8%D1%8F"
+    },
+    {
+      "id": "zodchego-rossi",
+      "category": "INTERESTING",
+      "title": "Улица Зодчего Росси",
+      "subtitle": "Самая симметричная улица города",
+      "description": "Небольшая улица рядом с площадью Островского. Одинаковые фасады, колоннады и вид на Александринский театр делают её одним из любимых сюжетов фотографов.",
+      "latitude": 59.93028,
+      "longitude": 30.33556,
+      "tags": [
+        "улица",
+        "архитектура",
+        "фото"
+      ],
+      "photo": {
+        "url": "/place-images/zodchego-rossi.jpg",
+        "author": "Jean-Pierre Dalbéra from Paris, France",
+        "license": "CC BY 2.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:Saint_Petersburg_Zodchego_Rossi_Street_2006-07_1153576020.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%A3%D0%BB%D0%B8%D1%86%D0%B0_%D0%97%D0%BE%D0%B4%D1%87%D0%B5%D0%B3%D0%BE_%D0%A0%D0%BE%D1%81%D1%81%D0%B8"
+    },
+    {
+      "id": "arts-square",
+      "category": "INTERESTING",
+      "title": "Площадь Искусств",
+      "subtitle": "Площадь с Михайловским дворцом и театром",
+      "description": "В центре площади — памятник Пушкину, вокруг — Михайловский дворец, Михайловский театр и здание Филармонии. Летом здесь клумбы, зимой — огни и прогулки до Русского музея.",
+      "latitude": 59.93722,
+      "longitude": 30.33167,
+      "tags": [
+        "площадь",
+        "искусство",
+        "прогулка"
+      ],
+      "photo": {
+        "url": "/place-images/arts-square.jpg",
+        "author": "A.Savin",
+        "license": "FAL",
+        "licenseUrl": "http://artlibre.org/licence/lal/en",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:Spb_06-2017_img22_Arts_Square.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%9F%D0%BB%D0%BE%D1%89%D0%B0%D0%B4%D1%8C_%D0%98%D1%81%D0%BA%D1%83%D1%81%D1%81%D1%82%D0%B2_(%D0%A1%D0%B0%D0%BD%D0%BA%D1%82-%D0%9F%D0%B5%D1%82%D0%B5%D1%80%D0%B1%D1%83%D1%80%D0%B3)"
+    },
+    {
+      "id": "rubinstein-street",
+      "category": "INTERESTING",
+      "title": "Улица Рубинштейна",
+      "subtitle": "Гастрономическая улица города",
+      "description": "На небольшом отрезке улицы Рубинштейна собрано много баров, кафе и ресторанов. Днём здесь спокойнее, а вечером — шумно и людно.",
+      "latitude": 59.93056,
+      "longitude": 30.345,
+      "tags": [
+        "еда",
+        "бары",
+        "вечер"
+      ],
+      "photo": {
+        "url": "/place-images/rubinstein-street.jpg",
+        "author": "Florstein (Telegram:WikiPhoto.Space)",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:Rubinsteina_Street_SPB_01.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%A3%D0%BB%D0%B8%D1%86%D0%B0_%D0%A0%D1%83%D0%B1%D0%B8%D0%BD%D1%88%D1%82%D0%B5%D0%B9%D0%BD%D0%B0_(%D0%A1%D0%B0%D0%BD%D0%BA%D1%82-%D0%9F%D0%B5%D1%82%D0%B5%D1%80%D0%B1%D1%83%D1%80%D0%B3)"
+    },
+    {
+      "id": "tavrichesky-garden",
+      "category": "INTERESTING",
+      "title": "Таврический сад",
+      "subtitle": "Большой парк с прудом и дворцом",
+      "description": "Таврический сад — пейзажный парк с прудом и Таврическим дворцом. Есть широкие аллеи, места для пикника и детские площадки.",
+      "latitude": 59.94611,
+      "longitude": 30.37333,
+      "tags": [
+        "парк",
+        "пруд",
+        "с детьми"
+      ],
+      "photo": {
+        "url": "/place-images/tavrichesky-garden.jpg",
+        "author": "English: Andrew Krizhanovsky Русский: Андрей Крижановский",
+        "license": "Public domain",
+        "licenseUrl": "",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:Tauride_garden_(Spb)_Bridge_lake_obelisk.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%A2%D0%B0%D0%B2%D1%80%D0%B8%D1%87%D0%B5%D1%81%D0%BA%D0%B8%D0%B9_%D1%81%D0%B0%D0%B4"
+    },
+    {
+      "id": "botanical-garden",
+      "category": "INTERESTING",
+      "title": "Ботанический сад Петра Великого",
+      "subtitle": "Один из старейших ботанических садов России",
+      "description": "Богатая коллекция растений и оранжереи, где особенно приятно оказаться в холодный сезон. Территория большая, поэтому лучше выделить на визит несколько часов.",
+      "latitude": 59.97009,
+      "longitude": 30.32709,
+      "tags": [
+        "сад",
+        "растения",
+        "оранжерея"
+      ],
+      "photo": {
+        "url": "/place-images/botanical-garden.jpg",
+        "author": "A.Savin",
+        "license": "FAL",
+        "licenseUrl": "http://artlibre.org/licence/lal/en",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:Spb_Aptekarsky_Island_Botanical_Garden_asv2019-09_img1.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%91%D0%BE%D1%82%D0%B0%D0%BD%D0%B8%D1%87%D0%B5%D1%81%D0%BA%D0%B8%D0%B9_%D1%81%D0%B0%D0%B4_%D0%9F%D0%B5%D1%82%D1%80%D0%B0_%D0%92%D0%B5%D0%BB%D0%B8%D0%BA%D0%BE%D0%B3%D0%BE"
+    },
+    {
+      "id": "yusupovsky-garden",
+      "category": "INTERESTING",
+      "title": "Юсуповский сад",
+      "subtitle": "Тихий сад с прудом на Фонтанке",
+      "description": "Юсуповский сад с прудом, мостиками и видом на дворец. Хорошее место для спокойной прогулки в стороне от шумного Невского.",
+      "latitude": 59.92278,
+      "longitude": 30.31361,
+      "tags": [
+        "сад",
+        "пруд",
+        "тихо"
+      ],
+      "photo": {
+        "url": "/place-images/yusupovsky-garden.jpg",
+        "author": "A.Z.Anisimov",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:Yusupovsky-0262.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%AE%D1%81%D1%83%D0%BF%D0%BE%D0%B2%D1%81%D0%BA%D0%B8%D0%B9_%D1%81%D0%B0%D0%B4"
+    },
+    {
+      "id": "primorsky-park",
+      "category": "INTERESTING",
+      "title": "Приморский парк Победы",
+      "subtitle": "Парк на Крестовском острове",
+      "description": "Широкие аллеи, водоём и аттракционы. Парк популярен у бегунов, велосипедистов и семей; отсюда можно выйти к набережной.",
+      "latitude": 59.971861,
+      "longitude": 30.24175,
+      "tags": [
+        "парк",
+        "велосипед",
+        "с детьми"
+      ],
+      "photo": {
+        "url": "/place-images/primorsky-park.jpg",
+        "author": "Bestalex",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:Primorsky_Park_of_Victory_in_Saint_Petersburg.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%9F%D1%80%D0%B8%D0%BC%D0%BE%D1%80%D1%81%D0%BA%D0%B8%D0%B9_%D0%BF%D0%B0%D1%80%D0%BA_%D0%9F%D0%BE%D0%B1%D0%B5%D0%B4%D1%8B"
+    },
+    {
+      "id": "park-300",
+      "category": "INTERESTING",
+      "title": "Парк 300-летия Санкт-Петербурга",
+      "subtitle": "Парк у Финского залива",
+      "description": "Большой парк на берегу залива с видом на «Лахта Центр». Широкие дорожки, выход к воде и отличные закаты.",
+      "latitude": 59.98389,
+      "longitude": 30.1925,
+      "tags": [
+        "парк",
+        "закат",
+        "море"
+      ],
+      "photo": {
+        "url": "/place-images/park-300.jpg",
+        "author": "A.Savin",
+        "license": "CC BY-SA 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:Park_of_300_Years_Spb_-_Main_avenue.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%9F%D0%B0%D1%80%D0%BA_%D0%B8%D0%BC%D0%B5%D0%BD%D0%B8_300-%D0%BB%D0%B5%D1%82%D0%B8%D1%8F_%D0%A1%D0%B0%D0%BD%D0%BA%D1%82-%D0%9F%D0%B5%D1%82%D0%B5%D1%80%D0%B1%D1%83%D1%80%D0%B3%D0%B0"
+    },
+    {
+      "id": "ekateringof",
+      "category": "INTERESTING",
+      "title": "Екатерингоф",
+      "subtitle": "Старинный пейзажный парк на юго-западе",
+      "description": "Екатерингоф — один из старейших парков города. Пруд с островом, тенистые аллеи и много воды делают его тихим местом для долгой прогулки.",
+      "latitude": 59.903,
+      "longitude": 30.26,
+      "tags": [
+        "парк",
+        "пруд",
+        "тихо"
+      ],
+      "photo": {
+        "url": "/place-images/ekateringof.jpg",
+        "author": "Uz1awa",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:%D0%9F%D1%80%D1%83%D0%B4_%D0%B2_%D0%BF%D0%B0%D1%80%D0%BA%D0%B5_%D0%95%D0%BA%D0%B0%D1%82%D0%B5%D1%80%D0%B8%D0%BD%D0%B3%D0%BE%D1%84.JPG"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%95%D0%BA%D0%B0%D1%82%D0%B5%D1%80%D0%B8%D0%BD%D0%B3%D0%BE%D1%84"
+    },
+    {
+      "id": "moskovsky-park",
+      "category": "INTERESTING",
+      "title": "Московский парк Победы",
+      "subtitle": "Большой парк в Московском районе",
+      "description": "Пейзажный парк с прудом, фонтанами и колесом обозрения. Хорошее место для длинной прогулки вдали от центра.",
+      "latitude": 59.8691056,
+      "longitude": 30.3287222,
+      "tags": [
+        "парк",
+        "колесо обозрения",
+        "с детьми"
+      ],
+      "photo": {
+        "url": "/place-images/moskovsky-park.jpg",
+        "author": "Florstein (Telegram:WikiPhoto.Space)",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:Park_Pobedy_SPB_3.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%9C%D0%BE%D1%81%D0%BA%D0%BE%D0%B2%D1%81%D0%BA%D0%B8%D0%B9_%D0%BF%D0%B0%D1%80%D0%BA_%D0%9F%D0%BE%D0%B1%D0%B5%D0%B4%D1%8B"
+    },
+    {
+      "id": "alexandrovsky-garden",
+      "category": "INTERESTING",
+      "title": "Александровский сад",
+      "subtitle": "Сад у Адмиралтейства",
+      "description": "Александровский сад расположен у стен Адмиралтейства; рядом — Медный всадник и набережная Невы. Удобно начать здесь прогулку к Дворцовой площади.",
+      "latitude": 59.93694,
+      "longitude": 30.30944,
+      "tags": [
+        "сад",
+        "Нева",
+        "центр"
+      ],
+      "photo": {
+        "url": "/place-images/alexandrovsky-garden.jpg",
+        "author": "This Photo was taken by Wolfgang Moroder. Feel free to use my photos, but please mention me as the author and send me a ",
+        "license": "CC BY-SA 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:View_of_Alexander_park_and_Neva_River_from_Isaac_Cathedral_Saint_Petersburg.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%90%D0%BB%D0%B5%D0%BA%D1%81%D0%B0%D0%BD%D0%B4%D1%80%D0%BE%D0%B2%D1%81%D0%BA%D0%B8%D0%B9_%D1%81%D0%B0%D0%B4_(%D0%A1%D0%B0%D0%BD%D0%BA%D1%82-%D0%9F%D0%B5%D1%82%D0%B5%D1%80%D0%B1%D1%83%D1%80%D0%B3)"
+    },
+    {
+      "id": "sevkabel-port",
+      "category": "INTERESTING",
+      "title": "Севкабель Порт",
+      "subtitle": "Культурное пространство на набережной",
+      "description": "Бывший кабельный завод на берегу Финского залива стал пространством с кафе, событиями и видами на воду. Приятно зайти вечером, чтобы посмотреть на закат.",
+      "latitude": 59.924553,
+      "longitude": 30.240998,
+      "tags": [
+        "набережная",
+        "закат",
+        "городское пространство"
+      ],
+      "photo": {
+        "url": "/place-images/sevkabel-port.jpg",
+        "author": "Ev shkl",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:%D0%A1%D0%B5%D0%B2%D0%BA%D0%B0%D0%B1%D0%B5%D0%BB%D1%8C_%D0%9F%D0%BE%D1%80%D1%82._%D0%9B%D0%B5%D1%82%D0%BE.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%A1%D0%B5%D0%B2%D0%BA%D0%B0%D0%B1%D0%B5%D0%BB%D1%8C_%D0%9F%D0%BE%D1%80%D1%82"
+    },
+    {
+      "id": "lopukhinsky-garden",
+      "category": "INTERESTING",
+      "title": "Лопухинский сад",
+      "subtitle": "Маленький сад на Каменном острове",
+      "description": "Уютный сад с прудом, старинной усадьбой и тихими аллеями. Хорошее место для передышки в стороне от центральных улиц.",
+      "latitude": 59.97694,
+      "longitude": 30.30611,
+      "tags": [
+        "сад",
+        "пруд",
+        "тихо"
+      ],
+      "photo": {
+        "url": "/place-images/lopukhinsky-garden.jpg",
+        "author": "Vladimir Ivanov",
+        "license": "CC BY-SA 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:Dacha_Gromova.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%9B%D0%BE%D0%BF%D1%83%D1%85%D0%B8%D0%BD%D1%81%D0%BA%D0%B8%D0%B9_%D1%81%D0%B0%D0%B4"
+    },
+    {
+      "id": "udelny-park",
+      "category": "INTERESTING",
+      "title": "Удельный парк",
+      "subtitle": "Большой лесопарк на севере города",
+      "description": "Удельный парк подходит для длинных прогулок, пробежек и велопрогулок. В нём есть тенистые тропы и знакомые многим петербуржцам места отдыха.",
+      "latitude": 60.005,
+      "longitude": 30.3125,
+      "tags": [
+        "парк",
+        "лес",
+        "велосипед"
+      ],
+      "photo": {
+        "url": "/place-images/udelny-park.jpg",
+        "author": "Vladimir Ivanov",
+        "license": "CC BY-SA 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:Udelny_Park_Larchs.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%A3%D0%B4%D0%B5%D0%BB%D1%8C%D0%BD%D1%8B%D0%B9_%D0%BF%D0%B0%D1%80%D0%BA"
+    },
+    {
+      "id": "sosnovka",
+      "category": "INTERESTING",
+      "title": "Сосновка",
+      "subtitle": "Лесопарк с соснами и прудами",
+      "description": "Сосновка — большой зелёный массив на севере Петербурга. Широкие тропы, пруды и деревья делают его удобным для прогулок с собакой и спорта.",
+      "latitude": 60.0228,
+      "longitude": 30.3517,
+      "tags": [
+        "парк",
+        "лес",
+        "с собакой"
+      ],
+      "photo": {
+        "url": "/place-images/sosnovka.jpg",
+        "author": "No machine-readable author provided. Stassats assumed (based on copyright claims).",
+        "license": "Public domain",
+        "licenseUrl": "",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:Chansyn_Sosnovka.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%A1%D0%BE%D1%81%D0%BD%D0%BE%D0%B2%D0%BA%D0%B0_(%D0%BF%D0%B0%D1%80%D0%BA)"
+    },
+    {
+      "id": "nikolsky-ryady",
+      "category": "INTERESTING",
+      "title": "Никольские ряды",
+      "subtitle": "Исторический рынок с аркадами",
+      "description": "Никольские ряды — длинное здание рынка XVIII века на Садовой улице. Сегодня в исторических корпусах соседствуют лавки, кафе и городские пространства.",
+      "latitude": 59.92083,
+      "longitude": 30.30167,
+      "tags": [
+        "история",
+        "рынок",
+        "еда"
+      ],
+      "photo": {
+        "url": "/place-images/nikolsky-ryady.jpg",
+        "author": "Mishka22",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:Nikolsky_ryady.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%9D%D0%B8%D0%BA%D0%BE%D0%BB%D1%8C%D1%81%D0%BA%D0%B8%D0%B9_%D1%80%D1%8B%D0%BD%D0%BE%D0%BA"
+    },
+    {
+      "id": "dvortsovaya-naberezhnaya",
+      "category": "INTERESTING",
+      "title": "Дворцовая набережная",
+      "subtitle": "Набережная с видами на Неву",
+      "description": "Прогулка вдоль Невы мимо Зимнего дворца. Отсюда открываются виды на Петропавловскую крепость и Стрелку Васильевского острова; вечером особенно красиво.",
+      "latitude": 59.9415139,
+      "longitude": 30.3134056,
+      "tags": [
+        "набережная",
+        "Нева",
+        "вид"
+      ],
+      "photo": null,
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%94%D0%B2%D0%BE%D1%80%D1%86%D0%BE%D0%B2%D0%B0%D1%8F_%D0%BD%D0%B0%D0%B1%D0%B5%D1%80%D0%B5%D0%B6%D0%BD%D0%B0%D1%8F"
+    },
+    {
+      "id": "five-corners",
+      "category": "INTERESTING",
+      "title": "Пять углов",
+      "subtitle": "Знаменитый перекрёсток Петербурга",
+      "description": "Пять углов — пересечение Загородного проспекта и улицы Рубинштейна с узнаваемым домом-башней. Удобная точка, чтобы свернуть к кафе и продолжить прогулку.",
+      "latitude": 59.92639,
+      "longitude": 30.34222,
+      "tags": [
+        "улица",
+        "архитектура",
+        "вечер"
+      ],
+      "photo": {
+        "url": "/place-images/five-corners.jpg",
+        "author": "Florstein (Telegram:WikiPhoto.Space)",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:Zagorodny_Avenue_SPB_02.jpg"
+      },
+      "sourceUrl": "https://ru.wikipedia.org/wiki/%D0%9F%D1%8F%D1%82%D1%8C_%D1%83%D0%B3%D0%BB%D0%BE%D0%B2_(%D0%A1%D0%B0%D0%BD%D0%BA%D1%82-%D0%9F%D0%B5%D1%82%D0%B5%D1%80%D0%B1%D1%83%D1%80%D0%B3)"
+    }
+  ],
+  "routes": [
+    {
+      "id": "heart-of-spb",
+      "title": "Сердце Петербурга",
+      "subtitle": "Площади, Эрмитаж и Невский проспект",
+      "description": "Классический первый день в городе: Дворцовая площадь, Эрмитаж снаружи, Адмиралтейство и Невский проспект. Финал — Казанский собор, Дом Зингера и Спас на Крови.",
+      "stopPlaceIds": [
+        "palace-square",
+        "winter-palace",
+        "admiralty",
+        "nevsky-prospect",
+        "kazan-cathedral",
+        "singer-house",
+        "savior-on-blood"
+      ],
+      "tags": [
+        "хиты",
+        "архитектура",
+        "центр"
+      ],
+      "distanceKm": 3.1,
+      "durationMinutes": 40
+    },
+    {
+      "id": "fortress-to-aurora",
+      "title": "Крепость и Аврора",
+      "subtitle": "От Заячьего острова — к Летнему саду",
+      "description": "Начните с Петропавловской крепости, посмотрите на крейсер «Аврора», а затем перейдите в Летний сад. Закончить можно у Михайловского замка.",
+      "stopPlaceIds": [
+        "peter-paul-fortress",
+        "aurora-cruiser",
+        "summer-garden",
+        "summer-palace-peter",
+        "mikhailovsky-castle"
+      ],
+      "tags": [
+        "история",
+        "прогулка",
+        "Нева"
+      ],
+      "distanceKm": 5.2,
+      "durationMinutes": 65
+    },
+    {
+      "id": "museum-quarter",
+      "title": "Музеи и дворцы",
+      "subtitle": "Эрмитаж, Русский музей и Фаберже",
+      "description": "Маршрут для тех, кто любит искусство: Эрмитаж, Русский музей, Музей Фаберже и Кунсткамера. Между музеями — прогулки по центру и набережным.",
+      "stopPlaceIds": [
+        "winter-palace",
+        "russian-museum",
+        "faberge-museum",
+        "singer-house",
+        "kunstkamera"
+      ],
+      "tags": [
+        "музеи",
+        "искусство",
+        "дворцы"
+      ],
+      "distanceKm": 5.6,
+      "durationMinutes": 65
+    },
+    {
+      "id": "green-spb",
+      "title": "Зелёный Петербург",
+      "subtitle": "Летний, Таврический и Ботанический сады",
+      "description": "Маршрут по трём зелёным местам без суеты: Летний сад, Таврический сад и Ботанический сад. Подходит для спокойного выходного дня.",
+      "stopPlaceIds": [
+        "summer-garden",
+        "tavrichesky-garden",
+        "botanical-garden"
+      ],
+      "tags": [
+        "парки",
+        "природа",
+        "спокойно"
+      ],
+      "distanceKm": 8.9,
+      "durationMinutes": 105
+    },
+    {
+      "id": "sunset-vasilyevsky",
+      "title": "Закат на Васильевском",
+      "subtitle": "Севкабель Порт и закат у Финского залива",
+      "description": "Прогулка по Васильевскому острову: пространство Севкабель Порт, Приморский парк Победы и парк 300-летия у воды. Лучшее время — за пару часов до заката.",
+      "stopPlaceIds": [
+        "sevkabel-port",
+        "primorsky-park",
+        "park-300"
+      ],
+      "tags": [
+        "закат",
+        "вода",
+        "Васильевский остров"
+      ],
+      "distanceKm": 11.7,
+      "durationMinutes": 140
+    }
+  ],
+  "meetingCollections": [
+    {
+      "id": "date",
+      "title": "Для свидания",
+      "emoji": "💛",
+      "subtitle": "Красивые виды, тихие сады и вечерние огни",
+      "tip": "Летом хорошо начать с сада и закончить набережной, зимой — выбраться в музей и зайти куда-нибудь согреться.",
+      "placeIds": [
+        "dvortsovaya-naberezhnaya",
+        "summer-garden",
+        "new-holland",
+        "arts-square",
+        "yusupovsky-garden"
+      ]
+    },
+    {
+      "id": "friends",
+      "title": "С друзьями",
+      "emoji": "🎉",
+      "subtitle": "Где погулять большой компанией и куда зайти после",
+      "tip": "Начните с прогулки, а на ужин сворачивайте на Рубинштейна или в Севкабель Порт.",
+      "placeIds": [
+        "sevkabel-port",
+        "new-holland",
+        "rubinstein-street",
+        "five-corners",
+        "nikolsky-ryady"
+      ]
+    },
+    {
+      "id": "kids",
+      "title": "С детьми",
+      "emoji": "🧸",
+      "subtitle": "Зоопарк, океанариум и парки с простором для игр",
+      "tip": "Лучше планировать два-три часа: дети устают быстрее, чем кажется.",
+      "placeIds": [
+        "leningrad-zoo",
+        "oceanarium",
+        "park-300",
+        "moskovsky-park",
+        "tavrichesky-garden"
+      ]
+    },
+    {
+      "id": "dog",
+      "title": "С собакой",
+      "emoji": "🐕",
+      "subtitle": "Просторные парки и длинные аллеи",
+      "tip": "Ведите питомца на поводке и заранее уточните правила конкретного парка: в некоторых зонах действуют ограничения.",
+      "placeIds": [
+        "tavrichesky-garden",
+        "sosnovka",
+        "udelny-park",
+        "primorsky-park",
+        "park-300"
+      ]
+    },
+    {
+      "id": "rain",
+      "title": "Если дождь",
+      "emoji": "🌧️",
+      "subtitle": "Музеи и крытые пространства, где можно переждать непогоду",
+      "tip": "Проверьте часы работы перед выходом: часть музеев закрыта по понедельникам или в отдельные дни.",
+      "placeIds": [
+        "winter-palace",
+        "kunstkamera",
+        "russian-museum",
+        "faberge-museum",
+        "oceanarium"
+      ]
+    }
+  ]
+}

@@ -19,6 +19,8 @@ import com.walkingtogether.features.media.mediaRoutes
 import com.walkingtogether.features.participants.ExposedParticipantRepository
 import com.walkingtogether.features.participants.ParticipantService
 import com.walkingtogether.features.participants.participantRoutes
+import com.walkingtogether.features.places.placeImageRoutes
+import com.walkingtogether.features.places.placesRoutes
 import com.walkingtogether.features.push.ChatPushNotifier
 import com.walkingtogether.features.push.ExposedPushTokenRepository
 import com.walkingtogether.features.push.NoopPushSender
@@ -83,6 +85,7 @@ fun Application.configureRouting(
             )
         }
 
+        placeImageRoutes()
         authRoutes(authService)
 
         // MVP simplification: every domain endpoint requires a valid JWT.
@@ -95,6 +98,7 @@ fun Application.configureRouting(
                 chatRoutes(chatService, chatHub, chatPushNotifier)
                 pushRoutes(pushTokenService)
                 mediaRoutes(mediaService)
+                placesRoutes()
             }
 
             // Registered outside `authenticate("auth-jwt")`: the handshake also

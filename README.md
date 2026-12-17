@@ -1,7 +1,7 @@
 # 🚶 Walking Together Backend
 
 > **AI/DSH:** контекст и правила — [`AGENTS.md`](AGENTS.md), общий контекст — [`../AGENTS.md`](../AGENTS.md).
-> Актуальное состояние: Flyway V1/V2/V3/V4/V5, env-конфиг, `/health`, `/api/v1/routes` (+ участники, инвайты, чат polling + WebSocket по маршруту и по всем маршрутам пользователя, read-статусы чата), `/api/v1/walks` (+ правка title, soft delete, чтение трека), медиа пользователя `/api/v1/media` (фото/видео на диске, Flyway V5), RuStore Push для сообщений чата (FCM не используется), 255 тестов.
+> Актуальное состояние: Flyway V1/V2/V3/V4/V5, env-конфиг, `/health`, `/api/v1/routes` (+ участники, инвайты, чат polling + WebSocket по маршруту и по всем маршрутам пользователя, read-статусы чата), `/api/v1/walks` (+ правка title, soft delete, чтение трека), медиа пользователя `/api/v1/media` (фото/видео на диске, Flyway V5), RuStore Push для сообщений чата (FCM не используется), лента «Места» `/api/v1/places/feed` (+ публичные обложки `/place-images/{name}.jpg`), 259 тестов.
 
 Backend-сервер для мобильного приложения **Walking Together** — платформы для совместных прогулок, создания маршрутов и поиска спутников.
 
@@ -535,6 +535,7 @@ DELETE /api/v1/media/{id}             -> 204
 * [x] RuStore Push для новых сообщений чата (токены устройств, FCM не используется)
 * [x] История прогулок для pull-клиента: PATCH title, soft delete, `GET /walks/{id}/track-points`
 * [x] Медиа пользователя: загрузка фото/видео (multipart), список, owner-only скачивание, soft delete (Flyway V5 `user_media`, файлы в `MEDIA_ROOT`)
+* [x] Лента «Места»: `GET /api/v1/places/feed` (JWT) — 47 мест Санкт-Петербурга, 5 маршрутов и 5 подборок для встреч из `resources/places/feed.json`; обложки `GET /place-images/{slug}.jpg` без JWT; фото Wikimedia Commons с атрибуцией
 * [ ] Уведомления
 * [ ] Rate limiting на `/auth/*`
 
