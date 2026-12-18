@@ -2,6 +2,7 @@ package com.walkingtogether.features.participants
 
 import com.walkingtogether.core.http.requirePathId
 import com.walkingtogether.core.http.requireUserId
+import com.walkingtogether.features.push.ChatPushNotifier
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.call
 import io.ktor.server.response.respond
@@ -16,7 +17,10 @@ import io.ktor.server.routing.route
  * (`configureRouting`) wraps them in `authenticate("auth-jwt")`, so every handler
  * has a [com.walkingtogether.core.http.requireUserId].
  */
-fun Route.participantRoutes(participantService: ParticipantService) {
+fun Route.participantRoutes(
+    participantService: ParticipantService,
+    chatPushNotifier: ChatPushNotifier? = null,
+) {
     route("/routes/{id}/join") {
 
         // Fresh join -> 201, repeated join -> 200 with the current state.
@@ -24,6 +28,14 @@ fun Route.participantRoutes(participantService: ParticipantService) {
             val userId = call.requireUserId()
             val id = call.requirePathId()
             val outcome = participantService.join(userId, id)
+            if (outcome.created) {
+                chatPushNotifier?.dispatchRouteEvent(
+                    routeId = id,
+                    actorId = userId,
+                    title = "Новый участник",
+                    body = "${outcome.response.userName} присоединился к маршруту",
+                )
+            }
             call.respond(
                 if (outcome.created) HttpStatusCode.Created else HttpStatusCode.OK,
                 outcome.response,

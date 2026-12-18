@@ -29,6 +29,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * End-to-end chat -> RuStore push hook through the REST API, using an in-memory
@@ -98,14 +99,17 @@ class ChatPushIntegrationTest {
 
         val routeId = client.createRoute()
         client.join(routeId, bobToken)
+        val joinPushes = fakeSender.awaitSent(1)
+        assertEquals("alice-device", joinPushes.single().token)
+        assertTrue(joinPushes.single().title.contains("Новый участник"))
         val clientId = "44444444-4444-4444-4444-444444444444"
 
         val created = client.sendMessage(routeId, "Привет", aliceToken, clientId)
         assertEquals(HttpStatusCode.Created, created.status, created.bodyAsText())
 
-        val pushes = fakeSender.awaitSent(1)
-        assertEquals(1, pushes.size)
-        val bobPush = pushes.single()
+        val pushes = fakeSender.awaitSent(2)
+        assertEquals(2, pushes.size)
+        val bobPush = pushes.last()
         assertEquals("bob-device", bobPush.token)
         assertEquals("alice", bobPush.title)
         assertEquals("Прогулка: Привет", bobPush.body)
@@ -114,14 +118,14 @@ class ChatPushIntegrationTest {
         val replay = client.sendMessage(routeId, "Привет", aliceToken, clientId)
         assertEquals(HttpStatusCode.OK, replay.status, replay.bodyAsText())
         delay(150)
-        assertEquals(1, fakeSender.sent.size)
+        assertEquals(2, fakeSender.sent.size)
 
         // Deleting a message has no push at all.
         val messageId = jsonOf(created.bodyAsText()).number("id")
         val deleted = client.delete("/api/v1/routes/$routeId/messages/$messageId") { bearer(aliceToken) }
         assertEquals(HttpStatusCode.NoContent, deleted.status, deleted.bodyAsText())
         delay(150)
-        assertEquals(1, fakeSender.sent.size)
+        assertEquals(2, fakeSender.sent.size)
     }
 
     @Test

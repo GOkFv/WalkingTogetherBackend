@@ -4,6 +4,7 @@ import com.walkingtogether.core.http.ValidationException
 import com.walkingtogether.core.http.requirePathId
 import com.walkingtogether.core.http.requireUserId
 import com.walkingtogether.features.invites.models.CreateInviteRequest
+import com.walkingtogether.features.push.ChatPushNotifier
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.call
@@ -20,7 +21,7 @@ import kotlinx.serialization.json.Json
  * by code. The caller (`configureRouting`) wraps them in `authenticate("auth-jwt")`,
  * so every handler has a [com.walkingtogether.core.http.requireUserId].
  */
-fun Route.inviteRoutes(inviteService: InviteService) {
+fun Route.inviteRoutes(inviteService: InviteService, chatPushNotifier: ChatPushNotifier? = null) {
 
     // Fresh invite -> 201, existing active invite -> 200 (idempotent).
     post("/routes/{id}/invites") {
@@ -42,6 +43,14 @@ fun Route.inviteRoutes(inviteService: InviteService) {
     post("/invites/{code}/accept") {
         val userId = call.requireUserId()
         val outcome = inviteService.accept(userId, call.parameters["code"])
+        if (outcome.created) {
+            chatPushNotifier?.dispatchRouteEvent(
+                routeId = outcome.response.routeId,
+                actorId = userId,
+                title = "Новый участник",
+                body = "${outcome.response.userName} присоединился по приглашению",
+            )
+        }
         call.respond(
             if (outcome.created) HttpStatusCode.Created else HttpStatusCode.OK,
             outcome.response,

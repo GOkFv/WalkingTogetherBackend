@@ -97,6 +97,50 @@ class ChatPushNotifier(
         }
     }
 
+    /**
+     * Push about a route membership event (join / accepted invite) to the current
+     * audience excluding the actor. Best-effort, same delivery rules as chat pushes.
+     */
+    fun dispatchRouteEvent(
+        routeId: Long,
+        actorId: Long,
+        title: String,
+        body: String,
+    ): Job {
+        if (!pushSender.enabled) return Job()
+        return scope.launch {
+            try {
+                notifyRouteEvent(routeId, actorId, title, body)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log.warn("Route event push dispatch for route {} failed", routeId, e)
+            }
+        }
+    }
+
+    suspend fun notifyRouteEvent(
+        routeId: Long,
+        actorId: Long,
+        title: String,
+        body: String,
+    ) {
+        if (!pushSender.enabled) return
+        val recipients = (routeAudience(routeId) - actorId).filterNot(isUserOnline)
+        if (recipients.isEmpty()) return
+        val tokens = repository.tokensForUsers(recipients)
+            .filter { it.platform.equals(PUSH_PLATFORM, ignoreCase = true) }
+        if (tokens.isEmpty()) return
+        val routeTitle = routeTitle(routeId)
+        val pushTitle = PushText.title(title)
+        val pushBody = PushText.body(composeBody(routeTitle, body))
+        val clickAction = chatDeepLink(routeId, routeTitle)
+        coroutineScope {
+            tokens.map { record -> async { deliver(record, pushTitle, pushBody, clickAction) } }
+                .awaitAll()
+        }
+    }
+
     private suspend fun deliver(
         record: PushTokenRecord,
         title: String,
