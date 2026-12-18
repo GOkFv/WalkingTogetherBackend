@@ -26,4 +26,7 @@ object ChatMessagesTable : LongIdTable("chat_messages", "id") {
     val updatedAt = timestampWithTimeZone("updated_at")
     val deletedAt = timestampWithTimeZone("deleted_at").nullable()
     val version = integer("version").default(1)
+    val replyToId = long("reply_to_id").nullable()
+    val replyToSender = varchar("reply_to_sender", 100).nullable()
+    val replyToText = varchar("reply_to_text", 500).nullable()
 }

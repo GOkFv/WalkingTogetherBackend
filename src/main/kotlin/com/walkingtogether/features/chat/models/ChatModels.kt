@@ -16,6 +16,7 @@ import kotlinx.serialization.SerialName
 data class SendChatMessageRequest(
     val clientId: String? = null,
     val message: String? = null,
+    val replyToId: Long? = null,
 )
 
 /**
@@ -40,6 +41,9 @@ data class ChatMessageDto(
     val message: String,
     val clientId: String? = null,
     val createdAt: String,
+    val replyToId: Long? = null,
+    val replyToSender: String? = null,
+    val replyToText: String? = null,
 )
 
 /** Ascending-id page of route messages; `hasMore` tells the poller to fetch again. */

@@ -40,6 +40,9 @@ data class ChatMessageRecord(
     val clientId: UUID?,
     val createdAt: OffsetDateTime,
     val deletedAt: OffsetDateTime?,
+    val replyToId: Long? = null,
+    val replyToSender: String? = null,
+    val replyToText: String? = null,
 )
 
 /** Unread counter of one route for the requesting user. */
@@ -107,6 +110,9 @@ interface ChatRepository {
         clientId: UUID?,
         message: String,
         now: OffsetDateTime,
+        replyToId: Long? = null,
+        replyToSender: String? = null,
+        replyToText: String? = null,
     ): ChatInsertResult
 
     /** Soft delete (`deleted_at = now()`, `version + 1`); `true` when a row was updated. */
@@ -236,6 +242,9 @@ class ExposedChatRepository : ChatRepository {
         clientId: UUID?,
         message: String,
         now: OffsetDateTime,
+        replyToId: Long?,
+        replyToSender: String?,
+        replyToText: String?,
     ): ChatInsertResult {
         // A unique violation aborts the PostgreSQL transaction, so the replay lookup
         // must happen in a fresh transaction after the failed insert has rolled back.
@@ -245,7 +254,10 @@ class ExposedChatRepository : ChatRepository {
                     it[ChatMessagesTable.clientId] = clientId
                     it[ChatMessagesTable.routeId] = EntityID(routeId, RoutesTable)
                     it[ChatMessagesTable.senderId] = EntityID(senderId, Users)
-                    it[ChatMessagesTable.message] = message
+                it[ChatMessagesTable.message] = message
+                it[ChatMessagesTable.replyToId] = replyToId
+                it[ChatMessagesTable.replyToSender] = replyToSender
+                it[ChatMessagesTable.replyToText] = replyToText
                     it[ChatMessagesTable.createdAt] = now
                     it[ChatMessagesTable.updatedAt] = now
                 }.value
@@ -437,5 +449,8 @@ class ExposedChatRepository : ChatRepository {
         clientId = this[ChatMessagesTable.clientId],
         createdAt = this[ChatMessagesTable.createdAt],
         deletedAt = this[ChatMessagesTable.deletedAt],
+        replyToId = this[ChatMessagesTable.replyToId],
+        replyToSender = this[ChatMessagesTable.replyToSender],
+        replyToText = this[ChatMessagesTable.replyToText],
     )
 }

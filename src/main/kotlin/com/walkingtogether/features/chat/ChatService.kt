@@ -3,6 +3,7 @@ package com.walkingtogether.features.chat
 import com.walkingtogether.core.http.ConflictException
 import com.walkingtogether.core.http.ForbiddenException
 import com.walkingtogether.core.http.NotFoundException
+import com.walkingtogether.core.http.ValidationException
 import com.walkingtogether.features.chat.models.ChatReadStateDto
 import com.walkingtogether.features.chat.models.ChatMessageDto
 import com.walkingtogether.features.chat.models.ChatMessageListResponse
@@ -68,8 +69,24 @@ class ChatService(
     ): SendChatMessageOutcome = withContext(ioDispatcher) {
         val payload = ChatValidation.validateSend(request)
         requireAccess(routeId, userId)
+        var replyToId: Long? = null
+        var replyToSender: String? = null
+        var replyToText: String? = null
+        request.replyToId?.let { targetId ->
+            if (targetId <= 0L) throw ValidationException("replyToId must be positive")
+            val target = repository.findById(routeId, targetId)
+                ?: throw NotFoundException("Reply message not found")
+            replyToId = target.id
+            replyToSender = target.senderName ?: "Аноним"
+            replyToText = target.message.take(500)
+        }
 
-        when (val result = repository.create(routeId, userId, payload.clientId, payload.message, clock())) {
+        when (
+            val result = repository.create(
+                routeId, userId, payload.clientId, payload.message, clock(),
+                replyToId, replyToSender, replyToText,
+            )
+        ) {
             is ChatInsertResult.Created -> SendChatMessageOutcome(created = true, message = result.message.toDto())
             is ChatInsertResult.Replayed -> SendChatMessageOutcome(created = false, message = result.message.toDto())
             ChatInsertResult.ClientIdConflict -> throw ConflictException(
@@ -179,4 +196,7 @@ internal fun ChatMessageRecord.toDto(): ChatMessageDto = ChatMessageDto(
     message = message,
     clientId = clientId?.toString(),
     createdAt = createdAt.toString(),
+    replyToId = replyToId,
+    replyToSender = replyToSender,
+    replyToText = replyToText,
 )
