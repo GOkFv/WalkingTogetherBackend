@@ -35,6 +35,7 @@ class WalkService(
     private val clock: () -> OffsetDateTime = { OffsetDateTime.now(ZoneOffset.UTC) },
     private val mapMatcher: WalkMapMatcher? = null,
 ) {
+    private val matchedTrackCache = MatchedTrackCache()
 
     suspend fun create(userId: Long, request: CreateWalkRequest): WalkDto = withContext(ioDispatcher) {
         val now = clock()
@@ -155,6 +156,10 @@ class WalkService(
                 "map_matching_unavailable",
                 "Map matching is temporarily unavailable",
             )
+            val cacheKey = points.joinToString("|") {
+                "${it.seq}:${it.latitude}:${it.longitude}:${it.recordedAt.toInstant().toEpochMilli()}:${it.accuracy}"
+            }
+            matchedTrackCache.get(id, cacheKey)?.let { return@withContext it }
             val runs = ArrayList<MapMatchRun>()
             for (planned in WalkMapMatchingPlanner.plan(points)) {
                 val input = planned.map { point ->
@@ -190,7 +195,7 @@ class WalkService(
                     )
                 }
             }
-            MatchedTrackResponse(
+            val response = MatchedTrackResponse(
                 walkId = id,
                 runs = runs.map { run ->
                     MatchedTrackRunDto(
@@ -206,6 +211,8 @@ class WalkService(
                 },
                 sourcePointCount = points.size,
             )
+            matchedTrackCache.put(id, cacheKey, response)
+            response
         }
 
     suspend fun history(userId: Long, limit: Int, offset: Int): WalkListResponse {
@@ -231,6 +238,21 @@ class WalkService(
 
     private companion object {
         private val logger = LoggerFactory.getLogger(WalkService::class.java)
+    }
+}
+
+private class MatchedTrackCache(private val maxEntries: Int = 64) {
+    private val entries = object : LinkedHashMap<String, MatchedTrackResponse>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MatchedTrackResponse>?): Boolean =
+            size > maxEntries
+    }
+
+    @Synchronized
+    fun get(walkId: Long, fingerprint: String): MatchedTrackResponse? = entries["$walkId:$fingerprint"]
+
+    @Synchronized
+    fun put(walkId: Long, fingerprint: String, response: MatchedTrackResponse) {
+        entries["$walkId:$fingerprint"] = response
     }
 }
 

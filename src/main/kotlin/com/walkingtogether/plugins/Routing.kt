@@ -36,6 +36,8 @@ import com.walkingtogether.features.push.pushRoutes
 import com.walkingtogether.features.routes.ExposedRouteRepository
 import com.walkingtogether.features.routes.RouteService
 import com.walkingtogether.features.routes.routeRoutes
+import com.walkingtogether.features.routes.RouteFeedbackService
+import com.walkingtogether.features.routes.routeFeedbackRoutes
 import com.walkingtogether.features.safety.SafetyService
 import com.walkingtogether.features.safety.safetyRoutes
 import com.walkingtogether.features.safety.adminSafetyRoutes
@@ -87,6 +89,7 @@ fun Application.configureRouting(
         emailSender = defaultEmailSender(),
     ),
     safetyService: SafetyService = SafetyService(),
+    routeFeedbackService: RouteFeedbackService = RouteFeedbackService(),
 ) {
     routing {
         get("/health") {
@@ -110,6 +113,7 @@ fun Application.configureRouting(
         route("/api/v1") {
             authenticate("auth-jwt") {
                 routeRoutes(routeService)
+                routeFeedbackRoutes(routeFeedbackService)
                 walkRoutes(walkService)
                 participantRoutes(participantService)
                 inviteRoutes(inviteService)
