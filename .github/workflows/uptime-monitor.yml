@@ -1,0 +1,28 @@
+name: Uptime monitor
+
+# External check from GitHub's runners. A failed job triggers GitHub's normal
+# failed-workflow notification (make sure Actions notifications are enabled).
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: uptime-monitor
+  cancel-in-progress: false
+
+jobs:
+  health:
+    name: Check API health
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: GET /health and verify status/database
+        shell: bash
+        run: |
+          set -euo pipefail
+          body="$(curl --fail --silent --show-error --max-time 20 https://217.149.19.200.sslip.io/health)"
+          echo "$body"
+          python3 -c 'import json,sys; d=json.loads(sys.argv[1]); assert d.get("status")=="ok" and d.get("database")=="up", d' "$body"
