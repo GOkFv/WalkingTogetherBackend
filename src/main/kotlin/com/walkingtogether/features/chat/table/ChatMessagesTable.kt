@@ -29,4 +29,5 @@ object ChatMessagesTable : LongIdTable("chat_messages", "id") {
     val replyToId = long("reply_to_id").nullable()
     val replyToSender = varchar("reply_to_sender", 100).nullable()
     val replyToText = varchar("reply_to_text", 500).nullable()
+    val imageUrl = varchar("image_url", 500).nullable()
 }

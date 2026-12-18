@@ -8,6 +8,8 @@ import com.walkingtogether.features.media.models.MediaDto
 import com.walkingtogether.features.media.models.MediaListResponse
 import com.walkingtogether.features.routes.RouteRepository
 import com.walkingtogether.features.walks.WalkRepository
+import com.walkingtogether.features.participants.ExposedParticipantRepository
+import com.walkingtogether.features.participants.ParticipantRepository
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.CoroutineDispatcher
@@ -42,6 +44,7 @@ class MediaService(
     private val storage: MediaStorage,
     private val routeRepository: RouteRepository,
     private val walkRepository: WalkRepository,
+    private val participantRepository: ParticipantRepository = ExposedParticipantRepository(),
     private val limits: MediaLimits = MediaLimits(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val clock: () -> OffsetDateTime = { OffsetDateTime.now(ZoneOffset.UTC) },
@@ -153,7 +156,15 @@ class MediaService(
     /** Owner-only metadata + file lookup for `GET /media/{id}/content`. */
     suspend fun content(userId: Long, id: Long): MediaContent = withContext(ioDispatcher) {
         val record = repository.findActiveById(id) ?: throw mediaNotFound()
-        requireOwner(record, userId)
+        if (record.userId != userId) {
+            val routeId = record.routeId
+            val allowed = if (routeId != null) {
+                val route = routeRepository.findActiveById(routeId)
+                route != null && (route.creatorId == userId ||
+                    participantRepository.listParticipants(routeId).any { it.userId == userId })
+            } else false
+            if (!allowed) throw ForbiddenException("Only the media owner can access this media")
+        }
         val file = storage.resolve(record.storagePath) ?: throw mediaFileNotFound()
         if (!Files.isRegularFile(file)) throw mediaFileNotFound()
         MediaContent(
@@ -188,8 +199,10 @@ class MediaService(
     private suspend fun requireOwnedReferences(userId: Long, parsed: ParsedMediaUpload) {
         parsed.routeId?.let { routeId ->
             val route = routeRepository.findActiveById(routeId) ?: throw NotFoundException("Route not found")
-            if (route.creatorId != userId) {
-                throw ForbiddenException("Only the route owner can attach media to this route")
+            val allowed = route.creatorId == userId ||
+                participantRepository.listParticipants(routeId).any { it.userId == userId }
+            if (!allowed) {
+                throw ForbiddenException("Only route members can attach media to this route")
             }
         }
         parsed.walkId?.let { walkId ->

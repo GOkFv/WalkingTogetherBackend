@@ -10,6 +10,7 @@ import java.util.UUID
 data class NewChatMessage(
     val clientId: UUID?,
     val message: String,
+    val imageUrl: String? = null,
 )
 
 /**
@@ -22,15 +23,22 @@ object ChatValidation {
 
     fun validateSend(request: SendChatMessageRequest): NewChatMessage {
         val value = request.message?.trim().orEmpty()
-        if (value.isEmpty()) throw ValidationException("message must not be blank")
+        val imageUrl = request.imageUrl?.trim()?.takeIf { it.isNotEmpty() }
+        if (imageUrl != null && !IMAGE_URL_REGEX.matches(imageUrl)) {
+            throw ValidationException("imageUrl must be a chat media URL")
+        }
+        if (value.isEmpty() && imageUrl == null) throw ValidationException("message must not be blank")
         if (value.length > MAX_MESSAGE_LENGTH) {
             throw ValidationException("message must be at most $MAX_MESSAGE_LENGTH characters long")
         }
         return NewChatMessage(
             clientId = InputValidation.clientId(request.clientId),
             message = value,
+            imageUrl = imageUrl,
         )
     }
+
+    private val IMAGE_URL_REGEX = Regex("^/api/v1/media/\\d+/content$")
 
     /** `lastMessageId` is required and may be `0` (cursor at the very beginning). */
     fun validateReadMarker(request: MarkRouteReadRequest): Long {

@@ -58,11 +58,13 @@ private val defaultMediaRoot: Path by lazy { Files.createTempDirectory("wt-media
 private fun defaultMediaService(
     routeRepository: RouteRepository,
     walkRepository: WalkRepository,
+    participantRepository: ParticipantRepository,
 ): MediaService = MediaService(
     repository = InMemoryMediaRepository(),
     storage = MediaStorage(defaultMediaRoot.toString()),
     routeRepository = routeRepository,
     walkRepository = walkRepository,
+    participantRepository = participantRepository,
     ioDispatcher = Dispatchers.Unconfined,
 )
 
@@ -87,7 +89,7 @@ fun ApplicationTestBuilder.installDomainApp(
     pushSender: PushSender = NoopPushSender(),
     // Media defaults to an in-memory repository + shared temp root; media tests
     // inject their own service with a dedicated temp dir and small limits.
-    mediaService: MediaService = defaultMediaService(routeRepository, walkRepository),
+    mediaService: MediaService = defaultMediaService(routeRepository, walkRepository, participantRepository),
     walkMapMatcher: WalkMapMatcher? = null,
     profileService: ProfileService = ProfileService(ExposedProfileRepository()),
     emailService: EmailVerificationService = EmailVerificationService(

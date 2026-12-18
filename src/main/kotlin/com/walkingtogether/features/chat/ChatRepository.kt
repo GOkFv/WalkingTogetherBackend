@@ -43,6 +43,7 @@ data class ChatMessageRecord(
     val replyToId: Long? = null,
     val replyToSender: String? = null,
     val replyToText: String? = null,
+    val imageUrl: String? = null,
 )
 
 /** Unread counter of one route for the requesting user. */
@@ -113,6 +114,7 @@ interface ChatRepository {
         replyToId: Long? = null,
         replyToSender: String? = null,
         replyToText: String? = null,
+        imageUrl: String? = null,
     ): ChatInsertResult
 
     /** Soft delete (`deleted_at = now()`, `version + 1`); `true` when a row was updated. */
@@ -245,6 +247,7 @@ class ExposedChatRepository : ChatRepository {
         replyToId: Long?,
         replyToSender: String?,
         replyToText: String?,
+        imageUrl: String?,
     ): ChatInsertResult {
         // A unique violation aborts the PostgreSQL transaction, so the replay lookup
         // must happen in a fresh transaction after the failed insert has rolled back.
@@ -258,6 +261,7 @@ class ExposedChatRepository : ChatRepository {
                 it[ChatMessagesTable.replyToId] = replyToId
                 it[ChatMessagesTable.replyToSender] = replyToSender
                 it[ChatMessagesTable.replyToText] = replyToText
+                it[ChatMessagesTable.imageUrl] = imageUrl
                     it[ChatMessagesTable.createdAt] = now
                     it[ChatMessagesTable.updatedAt] = now
                 }.value
@@ -452,5 +456,6 @@ class ExposedChatRepository : ChatRepository {
         replyToId = this[ChatMessagesTable.replyToId],
         replyToSender = this[ChatMessagesTable.replyToSender],
         replyToText = this[ChatMessagesTable.replyToText],
+        imageUrl = this[ChatMessagesTable.imageUrl],
     )
 }

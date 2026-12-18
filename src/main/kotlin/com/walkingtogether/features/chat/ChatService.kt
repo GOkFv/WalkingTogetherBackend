@@ -81,10 +81,11 @@ class ChatService(
             replyToText = target.message.take(500)
         }
 
+        val imageUrl = payload.imageUrl
         when (
             val result = repository.create(
                 routeId, userId, payload.clientId, payload.message, clock(),
-                replyToId, replyToSender, replyToText,
+                replyToId, replyToSender, replyToText, imageUrl,
             )
         ) {
             is ChatInsertResult.Created -> SendChatMessageOutcome(created = true, message = result.message.toDto())
@@ -199,4 +200,5 @@ internal fun ChatMessageRecord.toDto(): ChatMessageDto = ChatMessageDto(
     replyToId = replyToId,
     replyToSender = replyToSender,
     replyToText = replyToText,
+    imageUrl = imageUrl,
 )

@@ -10,6 +10,7 @@ import com.walkingtogether.features.number
 import com.walkingtogether.features.routes.InMemoryRouteRepository
 import com.walkingtogether.features.text
 import com.walkingtogether.features.walks.InMemoryWalkRepository
+import com.walkingtogether.features.participants.InMemoryParticipantRepository
 import io.ktor.client.HttpClient
 import io.ktor.client.request.delete
 import io.ktor.client.request.forms.MultiPartFormDataContent
@@ -69,6 +70,7 @@ class MediaApiTest {
         storage = storage,
         routeRepository = routeRepository,
         walkRepository = walkRepository,
+        participantRepository = InMemoryParticipantRepository(routeRepository),
         limits = limits,
         ioDispatcher = Dispatchers.Unconfined,
     )

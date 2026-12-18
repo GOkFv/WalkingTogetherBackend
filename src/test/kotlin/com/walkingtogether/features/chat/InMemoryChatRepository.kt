@@ -31,6 +31,7 @@ class InMemoryChatRepository(
         val replyToId: Long? = null,
         val replyToSender: String? = null,
         val replyToText: String? = null,
+        val imageUrl: String? = null,
     )
 
     private val usernames = usernames.toMutableMap()
@@ -83,6 +84,7 @@ class InMemoryChatRepository(
         replyToId: Long?,
         replyToSender: String?,
         replyToText: String?,
+        imageUrl: String?,
     ): ChatInsertResult {
         if (clientId != null) {
             messages.firstOrNull { it.clientId == clientId }?.let { existing ->
@@ -108,6 +110,7 @@ class InMemoryChatRepository(
             replyToId = replyToId,
             replyToSender = replyToSender,
             replyToText = replyToText,
+            imageUrl = imageUrl,
         )
         messages += stored
         return ChatInsertResult.Created(stored.toRecord())
@@ -174,5 +177,6 @@ class InMemoryChatRepository(
         replyToId = replyToId,
         replyToSender = replyToSender,
         replyToText = replyToText,
+        imageUrl = imageUrl,
     )
 }
