@@ -7,6 +7,9 @@ import com.walkingtogether.features.auth.AuthRepository
 import com.walkingtogether.features.auth.ExposedAuthRepository
 import com.walkingtogether.features.routes.ExposedRouteRepository
 import com.walkingtogether.features.routes.RouteRepository
+import com.walkingtogether.features.chat.ChatRepository
+import com.walkingtogether.features.chat.ExposedChatRepository
+import com.walkingtogether.features.chat.ChatRouteAccess
 import com.walkingtogether.features.profile.EmailSender
 import com.walkingtogether.features.profile.defaultEmailSender
 import kotlinx.coroutines.CoroutineDispatcher
@@ -24,6 +27,7 @@ class SafetyService(
     private val adminUserIds: Set<Long> = adminIdsFromEnv(),
     private val adminNotifyEmail: String? = System.getenv("ADMIN_NOTIFY_EMAIL")?.trim()?.takeIf { it.isNotEmpty() },
     private val emailSender: EmailSender? = defaultEmailSender(),
+    private val chatRepository: ChatRepository = ExposedChatRepository(),
 ) {
     fun isAdmin(userId: Long): Boolean = userId in adminUserIds
 
@@ -64,6 +68,14 @@ class SafetyService(
                 }
                 "USER" -> if (authRepository.findById(request.targetId) == null) {
                     throw NotFoundException("User not found")
+                }
+                "MESSAGE" -> {
+                    val routeId = request.routeId
+                        ?: throw ValidationException("routeId is required for MESSAGE reports")
+                    val access = chatRepository.access(routeId, reporterId)
+                    if (access !is ChatRouteAccess.Allowed) throw NotFoundException("Message not found")
+                    chatRepository.findById(routeId, request.targetId)
+                        ?: throw NotFoundException("Message not found")
                 }
             }
             val duplicate = repository.findOpenReportByReporter(reporterId, targetType, request.targetId)
@@ -110,6 +122,7 @@ class SafetyService(
             val targetTitle = when (record.targetType) {
                 "ROUTE" -> routeRepository.findActiveById(record.targetId)?.title
                 "USER" -> authRepository.findById(record.targetId)?.username
+                "MESSAGE" -> "Сообщение #${record.targetId}"
                 else -> null
             }
             record.toDto(targetTitle)
@@ -188,7 +201,7 @@ class SafetyService(
         )
 
     private companion object {
-        val TARGET_TYPES = setOf("ROUTE", "USER")
+        val TARGET_TYPES = setOf("ROUTE", "USER", "MESSAGE")
         val REASONS = setOf("SPAM", "ABUSE", "FAKE", "OTHER")
         const val MAX_COMMENT_LENGTH = 500
         const val AUTO_HIDE_REPORTERS = 3

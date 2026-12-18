@@ -8,6 +8,8 @@ data class ReportRequest(
     val targetId: Long,
     val reason: String,
     val comment: String? = null,
+    /** Required for targetType=MESSAGE: the message is looked up inside this route. */
+    val routeId: Long? = null,
 )
 
 @Serializable
