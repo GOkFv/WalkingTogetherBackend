@@ -25,6 +25,7 @@ data class CreateRouteRequest(
     val startsAt: String? = null,
     val maxParticipants: Int? = null,
     val interests: String? = null,
+    val visibility: String? = null,
     val points: List<RoutePointInput> = emptyList(),
 )
 
@@ -43,6 +44,7 @@ data class UpdateRouteRequest(
     val maxParticipants: Int? = null,
     val interests: String? = null,
     val status: String? = null,
+    val visibility: String? = null,
 )
 
 @Serializable
@@ -80,6 +82,7 @@ data class RouteDto(
     val currentParticipants: Int,
     val status: String,
     val interests: String? = null,
+    val visibility: String = "PUBLIC",
     val createdAt: String,
     val updatedAt: String,
     val version: Int,
@@ -103,6 +106,7 @@ data class RouteSummaryDto(
     val currentParticipants: Int,
     val status: String,
     val interests: String? = null,
+    val visibility: String = "PUBLIC",
     val createdAt: String,
     val updatedAt: String,
     val version: Int,

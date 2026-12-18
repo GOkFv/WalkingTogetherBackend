@@ -37,6 +37,7 @@ data class NewRoute(
     val startsAt: OffsetDateTime?,
     val maxParticipants: Int,
     val interests: String?,
+    val visibility: String = "PUBLIC",
     val points: List<NewRoutePoint>,
 )
 
@@ -59,6 +60,7 @@ data class RouteUpdatePatch(
     val maxParticipants: Patch<Int>,
     val interests: Patch<String>,
     val status: Patch<String>,
+    val visibility: Patch<String>,
 )
 
 /** Validated list filters/pagination. */
@@ -68,6 +70,7 @@ data class RouteFilter(
     val city: String? = null,
     val type: String? = null,
     val difficulty: String? = null,
+    val viewerId: Long? = null,
 )
 
 /**
@@ -83,6 +86,8 @@ object RouteValidation {
     const val DEFAULT_TYPE = "walking"
     const val DEFAULT_DIFFICULTY = "easy"
     const val DEFAULT_KIND = "mid"
+    const val DEFAULT_VISIBILITY = "PUBLIC"
+    private val VISIBILITIES = setOf("PUBLIC", "UNLISTED")
 
     private val KINDS = setOf("start", "mid", "finish")
 
@@ -105,6 +110,7 @@ object RouteValidation {
             "interests",
             InputValidation.MAX_INTERESTS_LENGTH,
         ),
+        visibility = request.visibility?.let { normalizeVisibility(it) } ?: DEFAULT_VISIBILITY,
         points = validatePoints(request.points),
     )
 
@@ -161,6 +167,11 @@ object RouteValidation {
             Patch.unchanged()
         } else {
             Patch.set(normalizeStatus(request.status))
+        },
+        visibility = if (request.visibility == null) {
+            Patch.unchanged()
+        } else {
+            Patch.set(normalizeVisibility(request.visibility))
         },
     )
 
@@ -219,4 +230,12 @@ object RouteValidation {
 
     fun normalizeStatus(raw: String): String =
         InputValidation.upperToken(raw, "status", InputValidation.MAX_STATUS_LENGTH)
+
+    fun normalizeVisibility(raw: String): String {
+        val value = raw.trim().uppercase()
+        if (value !in VISIBILITIES) {
+            throw ValidationException("visibility must be one of ${VISIBILITIES.joinToString(", ")}")
+        }
+        return value
+    }
 }

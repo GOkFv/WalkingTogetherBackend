@@ -30,8 +30,8 @@ class RouteService(
         repository.create(userId, newRoute).toDto()
     }
 
-    suspend fun list(filter: RouteFilter): RouteListResponse {
-        val validated = RouteValidation.validateFilter(filter)
+    suspend fun list(filter: RouteFilter, viewerId: Long? = null): RouteListResponse {
+        val validated = RouteValidation.validateFilter(filter).copy(viewerId = viewerId)
         val (items, total) = withContext(ioDispatcher) {
             repository.list(validated) to repository.count(validated)
         }
@@ -43,8 +43,9 @@ class RouteService(
         )
     }
 
-    suspend fun get(id: Long): RouteDto = withContext(ioDispatcher) {
-        repository.findActiveById(id)?.toDto() ?: throw notFound()
+    suspend fun get(id: Long, viewerId: Long? = null): RouteDto = withContext(ioDispatcher) {
+        val route = if (viewerId == null) repository.findActiveById(id) else repository.findVisibleById(id, viewerId)
+        route?.toDto() ?: throw notFound()
     }
 
     suspend fun update(userId: Long, id: Long, request: UpdateRouteRequest): RouteDto =
@@ -63,6 +64,7 @@ class RouteService(
                 maxParticipants = patch.maxParticipants.update(current.maxParticipants),
                 interests = patch.interests.updateOrNull(current.interests),
                 status = patch.status.update(current.status),
+                visibility = patch.visibility.update(current.visibility),
                 version = current.version + 1,
                 updatedAt = clock(),
             )
@@ -114,6 +116,7 @@ internal fun RouteRecord.toDto(): RouteDto = RouteDto(
     currentParticipants = currentParticipants,
     status = status,
     interests = interests,
+    visibility = visibility,
     createdAt = createdAt.toIso(),
     updatedAt = updatedAt.toIso(),
     version = version,
@@ -135,6 +138,7 @@ internal fun RouteRecord.toSummaryDto(): RouteSummaryDto = RouteSummaryDto(
     currentParticipants = currentParticipants,
     status = status,
     interests = interests,
+    visibility = visibility,
     createdAt = createdAt.toIso(),
     updatedAt = updatedAt.toIso(),
     version = version,

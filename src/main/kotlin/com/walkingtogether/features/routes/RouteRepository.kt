@@ -5,6 +5,7 @@ import com.walkingtogether.core.http.ConflictException
 import com.walkingtogether.features.auth.table.Users
 import com.walkingtogether.features.routes.table.RoutePointsTable
 import com.walkingtogether.features.routes.table.RoutesTable
+import com.walkingtogether.features.participants.table.WalkParticipantsTable
 import org.jetbrains.exposed.dao.id.EntityID
 import org.jetbrains.exposed.exceptions.ExposedSQLException
 import org.jetbrains.exposed.sql.Op
@@ -17,6 +18,7 @@ import org.jetbrains.exposed.sql.insertAndGetId
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.update
+import org.jetbrains.exposed.sql.or
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.UUID
@@ -48,6 +50,7 @@ data class RouteRecord(
     val currentParticipants: Int,
     val status: String,
     val interests: String?,
+    val visibility: String = "PUBLIC",
     val createdAt: OffsetDateTime,
     val updatedAt: OffsetDateTime,
     val version: Int,
@@ -65,6 +68,9 @@ interface RouteRepository {
     suspend fun create(ownerId: Long, route: NewRoute): RouteRecord
 
     suspend fun findActiveById(id: Long): RouteRecord?
+
+    /** Visible to [viewerId]: PUBLIC, owner, or a participant of an unlisted route. */
+    suspend fun findVisibleById(id: Long, viewerId: Long): RouteRecord?
 
     /** Feed listing: non-deleted routes ordered by `starts_at ASC NULLS LAST, id`. */
     suspend fun list(filter: RouteFilter): List<RouteRecord>
@@ -96,6 +102,7 @@ class ExposedRouteRepository : RouteRepository {
                 it[RoutesTable.startsAt] = route.startsAt
                 it[RoutesTable.maxParticipants] = route.maxParticipants
                 it[RoutesTable.interests] = route.interests
+                it[RoutesTable.visibility] = route.visibility
             }.value
         } catch (e: ExposedSQLException) {
             if (e.isUniqueViolation()) {
@@ -109,6 +116,18 @@ class ExposedRouteRepository : RouteRepository {
     }
 
     override suspend fun findActiveById(id: Long): RouteRecord? = transaction { load(id) }
+
+    override suspend fun findVisibleById(id: Long, viewerId: Long): RouteRecord? = transaction {
+        val route = load(id) ?: return@transaction null
+        if (route.visibility == "PUBLIC" || route.creatorId == viewerId) return@transaction route
+        val participant = WalkParticipantsTable.selectAll()
+            .where {
+                (WalkParticipantsTable.routeId eq EntityID(id, RoutesTable)) and
+                    (WalkParticipantsTable.userId eq EntityID(viewerId, Users))
+            }
+            .any()
+        if (participant) route else null
+    }
 
     override suspend fun list(filter: RouteFilter): List<RouteRecord> = transaction {
         routesWithCreator.selectAll()
@@ -132,6 +151,7 @@ class ExposedRouteRepository : RouteRepository {
             it[RoutesTable.startsAt] = route.startsAt
             it[RoutesTable.maxParticipants] = route.maxParticipants
             it[RoutesTable.interests] = route.interests
+            it[RoutesTable.visibility] = route.visibility
             it[RoutesTable.status] = route.status
             it[RoutesTable.version] = route.version
             it[RoutesTable.updatedAt] = route.updatedAt
@@ -211,6 +231,19 @@ class ExposedRouteRepository : RouteRepository {
 
     private fun activePredicate(filter: RouteFilter): Op<Boolean> = Op.build {
         var predicate: Op<Boolean> = RoutesTable.deletedAt.isNull()
+        filter.viewerId?.let { viewer ->
+            val participantRouteIds = WalkParticipantsTable
+                .select(WalkParticipantsTable.routeId)
+                .where { WalkParticipantsTable.userId eq EntityID(viewer, Users) }
+                .map { it[WalkParticipantsTable.routeId].value }
+            var visible: Op<Boolean> = (RoutesTable.visibility eq "PUBLIC") or
+                (RoutesTable.creatorId eq EntityID(viewer, Users))
+            if (participantRouteIds.isNotEmpty()) {
+                visible = visible or
+                    (RoutesTable.id inList participantRouteIds.map { EntityID(it, RoutesTable) })
+            }
+            predicate = predicate and visible
+        }
         filter.city?.let { predicate = predicate and (RoutesTable.city eq it) }
         filter.type?.let { predicate = predicate and (RoutesTable.type eq it) }
         filter.difficulty?.let { predicate = predicate and (RoutesTable.difficulty eq it) }
@@ -232,6 +265,7 @@ class ExposedRouteRepository : RouteRepository {
         currentParticipants = this[RoutesTable.currentParticipants],
         status = this[RoutesTable.status],
         interests = this[RoutesTable.interests],
+        visibility = this[RoutesTable.visibility],
         createdAt = this[RoutesTable.createdAt],
         updatedAt = this[RoutesTable.updatedAt],
         version = this[RoutesTable.version],

@@ -39,11 +39,11 @@ fun Route.routeRoutes(routeService: RouteService) {
                 type = call.request.queryParameters["type"],
                 difficulty = call.request.queryParameters["difficulty"],
             )
-            call.respond(routeService.list(filter))
+            call.respond(routeService.list(filter, call.requireUserId()))
         }
 
         get("/{id}") {
-            call.respond(routeService.get(call.requirePathId()))
+            call.respond(routeService.get(call.requirePathId(), call.requireUserId()))
         }
 
         put("/{id}") {

@@ -103,6 +103,16 @@ class ExposedParticipantRepository : ParticipantRepository {
             return@transaction JoinResult.Joined(existing, state, created = false)
         }
 
+        // Hidden routes are reachable via an invite code; a guessed id cannot join directly.
+        val access = RoutesTable.select(RoutesTable.visibility, RoutesTable.creatorId)
+            .where { RoutesTable.id eq EntityID(routeId, RoutesTable) }
+            .singleOrNull()
+        if (access != null && access[RoutesTable.visibility] != "PUBLIC" &&
+            access[RoutesTable.creatorId].value != userId
+        ) {
+            return@transaction JoinResult.RouteNotFound
+        }
+
         if (locked.currentParticipants >= locked.maxParticipants) {
             return@transaction JoinResult.RouteFull(locked)
         }

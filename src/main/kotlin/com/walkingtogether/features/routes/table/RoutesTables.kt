@@ -21,6 +21,7 @@ object RoutesTable : LongIdTable("routes", "id") {
     val maxParticipants = integer("max_participants").default(10)
     val currentParticipants = integer("current_participants").default(0)
     val status = varchar("status", 16).default("ACTIVE")
+    val visibility = varchar("visibility", 16).default("PUBLIC")
     val interests = text("interests").nullable()
     val createdAt = timestampWithTimeZone("created_at")
     val updatedAt = timestampWithTimeZone("updated_at")

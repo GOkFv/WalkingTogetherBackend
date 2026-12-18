@@ -39,6 +39,7 @@ class InMemoryRouteRepository(
             currentParticipants = 0,
             status = "ACTIVE",
             interests = route.interests,
+            visibility = route.visibility,
             createdAt = now,
             updatedAt = now,
             version = 1,
@@ -54,7 +55,13 @@ class InMemoryRouteRepository(
         return record.copy(points = points[id].orEmpty().toList())
     }
 
+    override suspend fun findVisibleById(id: Long, viewerId: Long): RouteRecord? {
+        val route = findActiveById(id) ?: return null
+        return if (route.visibility == "PUBLIC" || route.creatorId == viewerId) route else null
+    }
+
     override suspend fun list(filter: RouteFilter): List<RouteRecord> = activeRecords()
+        .filter { record -> filter.viewerId == null || record.visibility == "PUBLIC" || record.creatorId == filter.viewerId }
         .filter { record -> filter.city == null || record.city == filter.city }
         .filter { record -> filter.type == null || record.type == filter.type }
         .filter { record -> filter.difficulty == null || record.difficulty == filter.difficulty }
@@ -68,6 +75,7 @@ class InMemoryRouteRepository(
         .take(filter.limit)
 
     override suspend fun count(filter: RouteFilter): Long = activeRecords()
+        .filter { record -> filter.viewerId == null || record.visibility == "PUBLIC" || record.creatorId == filter.viewerId }
         .filter { record -> filter.city == null || record.city == filter.city }
         .filter { record -> filter.type == null || record.type == filter.type }
         .filter { record -> filter.difficulty == null || record.difficulty == filter.difficulty }
