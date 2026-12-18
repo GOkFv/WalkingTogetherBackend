@@ -5,6 +5,8 @@ import com.walkingtogether.core.http.intQuery
 import com.walkingtogether.core.http.receiveJson
 import com.walkingtogether.core.http.requirePathId
 import com.walkingtogether.core.http.requireUserId
+import com.walkingtogether.core.http.ValidationException
+import com.walkingtogether.core.validation.InputValidation
 import com.walkingtogether.features.routes.models.CreateRouteRequest
 import com.walkingtogether.features.routes.models.ReplaceRoutePointsRequest
 import com.walkingtogether.features.routes.models.UpdateRouteRequest
@@ -38,6 +40,14 @@ fun Route.routeRoutes(routeService: RouteService) {
                 city = call.request.queryParameters["city"],
                 type = call.request.queryParameters["type"],
                 difficulty = call.request.queryParameters["difficulty"],
+                query = call.request.queryParameters["q"],
+                startsFrom = call.request.queryParameters["from"]?.trim()?.takeIf { it.isNotEmpty() }
+                    ?.let { InputValidation.dateTime(it, "from") },
+                startsBefore = call.request.queryParameters["to"]?.trim()?.takeIf { it.isNotEmpty() }
+                    ?.let { InputValidation.dateTime(it, "to") },
+                nearLat = call.optionalDoubleQuery("nearLat"),
+                nearLng = call.optionalDoubleQuery("nearLng"),
+                radiusKm = call.optionalDoubleQuery("radiusKm"),
             )
             call.respond(routeService.list(filter, call.requireUserId()))
         }
@@ -66,4 +76,10 @@ fun Route.routeRoutes(routeService: RouteService) {
             call.respond(HttpStatusCode.NoContent)
         }
     }
+}
+
+private fun io.ktor.server.application.ApplicationCall.optionalDoubleQuery(name: String): Double? {
+    val raw = request.queryParameters[name]?.trim()
+    if (raw.isNullOrEmpty()) return null
+    return raw.toDoubleOrNull() ?: throw ValidationException("$name must be a number")
 }

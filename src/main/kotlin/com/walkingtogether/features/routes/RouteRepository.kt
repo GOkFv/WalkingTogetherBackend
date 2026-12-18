@@ -138,15 +138,62 @@ class ExposedRouteRepository : RouteRepository {
     }
 
     override suspend fun list(filter: RouteFilter): List<RouteRecord> = transaction {
-        routesWithCreator.selectAll()
-            .where(activePredicate(filter))
-            .orderBy(RoutesTable.startsAt to SortOrder.ASC_NULLS_LAST, RoutesTable.id to SortOrder.ASC)
-            .limit(filter.limit, filter.offset.toLong())
-            .map { it.toRouteRecord() }
+        filteredRecords(filter).drop(filter.offset).take(filter.limit)
     }
 
     override suspend fun count(filter: RouteFilter): Long = transaction {
-        routesWithCreator.selectAll().where(activePredicate(filter)).count()
+        filteredRecords(filter).size.toLong()
+    }
+
+    /** Query/date/distance work on the already visibility-filtered small result set. */
+    private fun filteredRecords(filter: RouteFilter): List<RouteRecord> {
+        var records = routesWithCreator.selectAll()
+            .where(activePredicate(filter))
+            .orderBy(RoutesTable.startsAt to SortOrder.ASC_NULLS_LAST, RoutesTable.id to SortOrder.ASC)
+            .map { it.toRouteRecord() }
+
+        filter.query?.let { query ->
+            records = records.filter { route ->
+                route.title.contains(query, ignoreCase = true) ||
+                    route.description?.contains(query, ignoreCase = true) == true
+            }
+        }
+        filter.startsFrom?.let { from ->
+            records = records.filter { route -> route.startsAt?.let { !it.isBefore(from) } == true }
+        }
+        filter.startsBefore?.let { before ->
+            records = records.filter { route -> route.startsAt?.let { !it.isAfter(before) } == true }
+        }
+        val lat = filter.nearLat
+        val lng = filter.nearLng
+        if (lat != null && lng != null) {
+            val radius = filter.radiusKm ?: 10.0
+            return records.mapNotNull { route ->
+                val point = RoutePointsTable
+                    .select(RoutePointsTable.latitude, RoutePointsTable.longitude)
+                    .where { RoutePointsTable.routeId eq EntityID(route.id, RoutesTable) }
+                    .orderBy(RoutePointsTable.seq to SortOrder.ASC)
+                    .limit(1)
+                    .singleOrNull()
+                    ?: return@mapNotNull null
+                val distance = haversineKm(
+                    lat, lng,
+                    point[RoutePointsTable.latitude], point[RoutePointsTable.longitude],
+                )
+                if (distance <= radius) route to distance else null
+            }.sortedBy { it.second }.map { it.first }
+        }
+        return records
+    }
+
+    private fun haversineKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+        val radius = 6371.0
+        val dLat = Math.toRadians(lat2 - lat1)
+        val dLon = Math.toRadians(lon2 - lon1)
+        val a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) *
+            Math.sin(dLon / 2) * Math.sin(dLon / 2)
+        return radius * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
     }
 
     override suspend fun update(route: RouteRecord): RouteRecord? = transaction {

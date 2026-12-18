@@ -71,6 +71,12 @@ data class RouteFilter(
     val type: String? = null,
     val difficulty: String? = null,
     val viewerId: Long? = null,
+    val query: String? = null,
+    val startsFrom: OffsetDateTime? = null,
+    val startsBefore: OffsetDateTime? = null,
+    val nearLat: Double? = null,
+    val nearLng: Double? = null,
+    val radiusKm: Double? = null,
 )
 
 /**
@@ -87,6 +93,8 @@ object RouteValidation {
     const val DEFAULT_DIFFICULTY = "easy"
     const val DEFAULT_KIND = "mid"
     const val DEFAULT_VISIBILITY = "PUBLIC"
+    const val MAX_QUERY_LENGTH = 100
+    const val DEFAULT_NEAR_RADIUS_KM = 10.0
     private val VISIBILITIES = setOf("PUBLIC", "UNLISTED")
 
     private val KINDS = setOf("start", "mid", "finish")
@@ -206,10 +214,40 @@ object RouteValidation {
         }
         if (filter.offset < 0) throw ValidationException("offset must be greater than or equal to 0")
 
+        val query = filter.query?.trim()?.takeIf { it.isNotEmpty() }
+        if (query != null && query.length > MAX_QUERY_LENGTH) {
+            throw ValidationException("q must be at most $MAX_QUERY_LENGTH characters")
+        }
+        if ((filter.nearLat == null) != (filter.nearLng == null)) {
+            throw ValidationException("nearLat and nearLng must be provided together")
+        }
+        val hasNear = filter.nearLat != null && filter.nearLng != null
+        val nearLat = filter.nearLat?.let { InputValidation.latitude(it) }
+        val nearLng = filter.nearLng?.let { InputValidation.longitude(it) }
+        val radius = when {
+            filter.radiusKm != null -> {
+                if (!hasNear) throw ValidationException("nearLat and nearLng are required for radiusKm")
+                if (!filter.radiusKm.isFinite() || filter.radiusKm !in 0.1..100.0) {
+                    throw ValidationException("radiusKm must be between 0.1 and 100")
+                }
+                filter.radiusKm
+            }
+            hasNear -> DEFAULT_NEAR_RADIUS_KM
+            else -> null
+        }
+        if (filter.startsFrom != null && filter.startsBefore != null &&
+            filter.startsFrom.isAfter(filter.startsBefore)
+        ) {
+            throw ValidationException("from must not be after to")
+        }
         return filter.copy(
             city = InputValidation.optionalText(filter.city, "city", InputValidation.MAX_CITY_LENGTH),
             type = filter.type?.takeIf { it.isNotBlank() }?.let { normalizeType(it) },
             difficulty = filter.difficulty?.takeIf { it.isNotBlank() }?.let { normalizeDifficulty(it) },
+            query = query,
+            nearLat = nearLat,
+            nearLng = nearLng,
+            radiusKm = radius,
         )
     }
 
