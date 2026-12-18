@@ -1,6 +1,8 @@
 package com.walkingtogether.features.safety
 
+import com.walkingtogether.features.auth.table.Users
 import org.jetbrains.exposed.dao.id.LongIdTable
+import org.jetbrains.exposed.dao.id.EntityID
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.Table
 import org.jetbrains.exposed.sql.and
@@ -35,6 +37,8 @@ interface SafetyRepository {
 
     suspend fun blockedUserIds(userId: Long): List<Long>
 
+    suspend fun blockedUsers(userId: Long): List<BlockedUserDto>
+
     suspend fun report(
         reporterId: Long,
         targetType: String,
@@ -67,6 +71,18 @@ class ExposedSafetyRepository : SafetyRepository {
         UserBlocksTable.selectAll()
             .where { UserBlocksTable.blockerId eq userId }
             .map { it[UserBlocksTable.blockedId] }
+    }
+
+    override suspend fun blockedUsers(userId: Long): List<BlockedUserDto> = transaction {
+        val ids = UserBlocksTable.select(UserBlocksTable.blockedId)
+            .where { UserBlocksTable.blockerId eq userId }
+            .orderBy(UserBlocksTable.blockedId)
+            .map { it[UserBlocksTable.blockedId] }
+        if (ids.isEmpty()) return@transaction emptyList()
+        val names = Users.select(Users.id, Users.username)
+            .where { Users.id inList ids.map { EntityID(it, Users) } }
+            .associate { it[Users.id].value to it[Users.username] }
+        ids.map { BlockedUserDto(it, names[it] ?: "Пользователь #$it") }
     }
 
     override suspend fun report(

@@ -28,7 +28,10 @@ class SafetyService(
     }
 
     suspend fun blockedUserIds(userId: Long): BlockedUsersResponse = withContext(ioDispatcher) {
-        BlockedUsersResponse(repository.blockedUserIds(userId))
+        BlockedUsersResponse(
+            userIds = repository.blockedUserIds(userId),
+            users = repository.blockedUsers(userId),
+        )
     }
 
     suspend fun report(reporterId: Long, request: ReportRequest): ReportCreatedResponse =

@@ -8,6 +8,7 @@ import com.walkingtogether.features.chat.table.ChatMessagesTable
 import com.walkingtogether.features.chat.table.ChatReadsTable
 import com.walkingtogether.features.participants.table.WalkParticipantsTable
 import com.walkingtogether.features.routes.table.RoutesTable
+import com.walkingtogether.features.safety.UserBlocksTable
 import org.jetbrains.exposed.dao.id.EntityID
 import org.jetbrains.exposed.exceptions.ExposedSQLException
 import org.jetbrains.exposed.sql.Op
@@ -147,6 +148,13 @@ class ExposedChatRepository : ChatRepository {
         if (route[RoutesTable.creatorId].value == userId) {
             return@transaction ChatRouteAccess.Allowed(owner = true)
         }
+
+        val creatorId = route[RoutesTable.creatorId].value
+        val blocked = UserBlocksTable.selectAll().where {
+            ((UserBlocksTable.blockerId eq userId) and (UserBlocksTable.blockedId eq creatorId)) or
+                ((UserBlocksTable.blockerId eq creatorId) and (UserBlocksTable.blockedId eq userId))
+        }.any()
+        if (blocked) return@transaction ChatRouteAccess.RouteNotFound
 
         val isParticipant = WalkParticipantsTable.selectAll()
             .where {
