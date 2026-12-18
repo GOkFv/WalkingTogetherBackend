@@ -2,6 +2,7 @@ package com.walkingtogether.features.auth
 
 import com.walkingtogether.core.http.UnauthorizedException
 import com.walkingtogether.core.http.ValidationException
+import com.walkingtogether.core.http.RateLimiter
 import com.walkingtogether.core.security.JwtService
 import com.walkingtogether.features.auth.models.LoginRequest
 import com.walkingtogether.features.auth.models.RegisterRequest
@@ -22,26 +23,34 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 
-fun Route.authRoutes(authService: AuthService, emailService: EmailVerificationService? = null) {
+fun Route.authRoutes(
+    authService: AuthService,
+    emailService: EmailVerificationService? = null,
+    ipRateLimiter: RateLimiter = RateLimiter(),
+) {
 
     route("/auth") {
         post("/register") {
+            ipRateLimiter.check("ip:register:${call.clientIp()}", limit = 20, windowSeconds = 3600)
             val request = call.receiveJson<RegisterRequest>()
             call.respond(HttpStatusCode.Created, authService.register(request))
         }
 
         post("/login") {
+            ipRateLimiter.check("ip:login:${call.clientIp()}", limit = 100, windowSeconds = 300)
             val request = call.receiveJson<LoginRequest>()
             call.respond(HttpStatusCode.OK, authService.login(request))
         }
 
         if (emailService != null) {
             post("/password/forgot") {
+                ipRateLimiter.check("ip:forgot:${call.clientIp()}", limit = 20, windowSeconds = 900)
                 val request = call.receiveJson<ForgotPasswordRequest>()
                 call.respond(emailService.requestPasswordReset(request.email))
             }
 
             post("/password/reset") {
+                ipRateLimiter.check("ip:reset:${call.clientIp()}", limit = 30, windowSeconds = 900)
                 val request = call.receiveJson<ResetPasswordRequest>()
                 emailService.confirmPasswordReset(request)
                 call.respond(HttpStatusCode.NoContent)
@@ -77,4 +86,14 @@ private fun ApplicationCall.requireUserId(): Long {
     return runCatching {
         principal.payload.getClaim(JwtService.USER_ID_CLAIM).asLong()
     }.getOrNull() ?: throw UnauthorizedException("Invalid token payload")
+}
+
+/** Caddy puts the real client address in X-Forwarded-For; the socket peer would be the proxy. */
+private fun ApplicationCall.clientIp(): String {
+    val forwarded = request.headers["X-Forwarded-For"]
+        ?.split(',')
+        ?.firstOrNull()
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+    return forwarded ?: request.local.remoteAddress
 }
