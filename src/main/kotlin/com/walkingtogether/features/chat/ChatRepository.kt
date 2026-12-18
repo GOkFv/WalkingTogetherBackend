@@ -184,6 +184,14 @@ class ExposedChatRepository : ChatRepository {
             .select(WalkParticipantsTable.userId)
             .where { WalkParticipantsTable.routeId eq EntityID(routeId, RoutesTable) }
             .forEach { audience += it[WalkParticipantsTable.userId].value }
+        val creatorId = route[RoutesTable.creatorId].value
+        val blocked = UserBlocksTable.selectAll().where {
+            ((UserBlocksTable.blockerId eq creatorId) and (UserBlocksTable.blockedId inList audience)) or
+                ((UserBlocksTable.blockedId eq creatorId) and (UserBlocksTable.blockerId inList audience))
+        }.flatMap { row ->
+            listOf(row[UserBlocksTable.blockerId], row[UserBlocksTable.blockedId])
+        }
+        audience.removeAll(blocked.toSet())
         audience
     }
 

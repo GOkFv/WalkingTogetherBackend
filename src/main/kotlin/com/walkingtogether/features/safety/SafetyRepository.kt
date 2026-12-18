@@ -57,6 +57,14 @@ interface SafetyRepository {
     suspend fun findReport(id: Long): ReportRecord?
 
     suspend fun updateReportStatus(id: Long, status: String): Boolean
+
+    suspend fun findOpenReportByReporter(reporterId: Long, targetType: String, targetId: Long): ReportRecord?
+
+    suspend fun countDistinctOpenReportersSince(
+        targetType: String,
+        targetId: Long,
+        since: OffsetDateTime,
+    ): Int
 }
 
 data class ReportRecord(
@@ -150,6 +158,44 @@ class ExposedSafetyRepository : SafetyRepository {
         ContentReportsTable.update({ ContentReportsTable.id eq EntityID(id, ContentReportsTable) }) {
             it[ContentReportsTable.status] = status
         } > 0
+    }
+
+    override suspend fun findOpenReportByReporter(
+        reporterId: Long,
+        targetType: String,
+        targetId: Long,
+    ): ReportRecord? = transaction {
+        ContentReportsTable.selectAll()
+            .where {
+                (ContentReportsTable.reporterId eq reporterId) and
+                    (ContentReportsTable.targetType eq targetType) and
+                    (ContentReportsTable.targetId eq targetId) and
+                    (ContentReportsTable.status eq "OPEN")
+            }
+            .orderBy(ContentReportsTable.id to SortOrder.DESC)
+            .limit(1)
+            .singleOrNull()
+            ?.toReportRecord()
+    }
+
+    override suspend fun countDistinctOpenReportersSince(
+        targetType: String,
+        targetId: Long,
+        since: OffsetDateTime,
+    ): Int = transaction {
+        ContentReportsTable.select(ContentReportsTable.reporterId, ContentReportsTable.createdAt)
+            .where {
+                (ContentReportsTable.targetType eq targetType) and
+                    (ContentReportsTable.targetId eq targetId) and
+                    (ContentReportsTable.status eq "OPEN")
+            }
+            .mapNotNull { row ->
+                row[ContentReportsTable.createdAt]
+                    .takeIf { !it.isBefore(since) }
+                    ?.let { row[ContentReportsTable.reporterId] }
+            }
+            .distinct()
+            .size
     }
 
     private fun org.jetbrains.exposed.sql.ResultRow.toReportRecord(): ReportRecord =

@@ -66,8 +66,29 @@ class SafetyService(
                     throw NotFoundException("User not found")
                 }
             }
+            val duplicate = repository.findOpenReportByReporter(reporterId, targetType, request.targetId)
+            if (duplicate != null) return@withContext ReportCreatedResponse(duplicate.id)
             val id = repository.report(reporterId, targetType, request.targetId, reason, comment)
             notifyAdmins(id, targetType, request.targetId, reason, comment)
+            if (targetType == "ROUTE") {
+                val distinctReporters = repository.countDistinctOpenReportersSince(
+                    targetType = "ROUTE",
+                    targetId = request.targetId,
+                    since = OffsetDateTime.now(ZoneOffset.UTC).minusHours(AUTO_HIDE_WINDOW_HOURS),
+                )
+                if (distinctReporters >= AUTO_HIDE_REPORTERS) {
+                    val route = routeRepository.findActiveById(request.targetId)
+                    if (route != null && route.visibility != "UNLISTED") {
+                        routeRepository.update(
+                            route.copy(
+                                visibility = "UNLISTED",
+                                version = route.version + 1,
+                                updatedAt = OffsetDateTime.now(ZoneOffset.UTC),
+                            )
+                        )
+                    }
+                }
+            }
             ReportCreatedResponse(id)
         }
 
@@ -170,6 +191,8 @@ class SafetyService(
         val TARGET_TYPES = setOf("ROUTE", "USER")
         val REASONS = setOf("SPAM", "ABUSE", "FAKE", "OTHER")
         const val MAX_COMMENT_LENGTH = 500
+        const val AUTO_HIDE_REPORTERS = 3
+        const val AUTO_HIDE_WINDOW_HOURS = 24L
         val REPORT_STATUSES = setOf("OPEN", "DISMISSED", "ACTIONED")
         fun adminIdsFromEnv(): Set<Long> = System.getenv("ADMIN_USER_IDS")
             ?.split(',')
