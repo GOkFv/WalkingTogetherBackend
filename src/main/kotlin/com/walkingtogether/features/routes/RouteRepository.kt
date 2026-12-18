@@ -6,6 +6,7 @@ import com.walkingtogether.features.auth.table.Users
 import com.walkingtogether.features.routes.table.RoutePointsTable
 import com.walkingtogether.features.routes.table.RoutesTable
 import com.walkingtogether.features.participants.table.WalkParticipantsTable
+import com.walkingtogether.features.safety.UserBlocksTable
 import org.jetbrains.exposed.dao.id.EntityID
 import org.jetbrains.exposed.exceptions.ExposedSQLException
 import org.jetbrains.exposed.sql.Op
@@ -119,6 +120,13 @@ class ExposedRouteRepository : RouteRepository {
 
     override suspend fun findVisibleById(id: Long, viewerId: Long): RouteRecord? = transaction {
         val route = load(id) ?: return@transaction null
+        val blocked = UserBlocksTable.selectAll()
+            .where {
+                ((UserBlocksTable.blockerId eq viewerId) and (UserBlocksTable.blockedId eq route.creatorId)) or
+                    ((UserBlocksTable.blockerId eq route.creatorId) and (UserBlocksTable.blockedId eq viewerId))
+            }
+            .any()
+        if (blocked) return@transaction null
         if (route.visibility == "PUBLIC" || route.creatorId == viewerId) return@transaction route
         val participant = WalkParticipantsTable.selectAll()
             .where {
@@ -232,6 +240,18 @@ class ExposedRouteRepository : RouteRepository {
     private fun activePredicate(filter: RouteFilter): Op<Boolean> = Op.build {
         var predicate: Op<Boolean> = RoutesTable.deletedAt.isNull()
         filter.viewerId?.let { viewer ->
+            val blockedCreators = (
+                UserBlocksTable.select(UserBlocksTable.blockedId)
+                    .where { UserBlocksTable.blockerId eq viewer }
+                    .map { it[UserBlocksTable.blockedId] } +
+                    UserBlocksTable.select(UserBlocksTable.blockerId)
+                        .where { UserBlocksTable.blockedId eq viewer }
+                        .map { it[UserBlocksTable.blockerId] }
+                ).distinct()
+            if (blockedCreators.isNotEmpty()) {
+                predicate = predicate and
+                    (RoutesTable.creatorId notInList blockedCreators.map { EntityID(it, Users) })
+            }
             val participantRouteIds = WalkParticipantsTable
                 .select(WalkParticipantsTable.routeId)
                 .where { WalkParticipantsTable.userId eq EntityID(viewer, Users) }

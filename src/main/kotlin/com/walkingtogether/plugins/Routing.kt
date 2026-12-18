@@ -36,6 +36,8 @@ import com.walkingtogether.features.push.pushRoutes
 import com.walkingtogether.features.routes.ExposedRouteRepository
 import com.walkingtogether.features.routes.RouteService
 import com.walkingtogether.features.routes.routeRoutes
+import com.walkingtogether.features.safety.SafetyService
+import com.walkingtogether.features.safety.safetyRoutes
 import com.walkingtogether.features.walks.ExposedWalkRepository
 import com.walkingtogether.features.walks.WalkService
 import com.walkingtogether.features.walks.walkRoutes
@@ -83,6 +85,7 @@ fun Application.configureRouting(
         codeRepository = ExposedEmailCodeRepository(),
         emailSender = defaultEmailSender(),
     ),
+    safetyService: SafetyService = SafetyService(),
 ) {
     routing {
         get("/health") {
@@ -114,6 +117,7 @@ fun Application.configureRouting(
                 mediaRoutes(mediaService)
                 placesRoutes()
                 profileRoutes(profileService, emailService)
+                safetyRoutes(safetyService)
             }
 
             // Registered outside `authenticate("auth-jwt")`: the handshake also

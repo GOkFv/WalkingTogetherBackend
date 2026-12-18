@@ -5,12 +5,14 @@ import com.walkingtogether.core.database.isUniqueViolation
 import com.walkingtogether.features.auth.table.Users
 import com.walkingtogether.features.participants.table.WalkParticipantsTable
 import com.walkingtogether.features.routes.table.RoutesTable
+import com.walkingtogether.features.safety.UserBlocksTable
 import org.jetbrains.exposed.dao.id.EntityID
 import org.jetbrains.exposed.exceptions.ExposedSQLException
 import org.jetbrains.exposed.sql.Op
 import org.jetbrains.exposed.sql.ResultRow
 import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.and
+import org.jetbrains.exposed.sql.or
 import org.jetbrains.exposed.sql.deleteWhere
 import org.jetbrains.exposed.sql.insertIgnore
 import org.jetbrains.exposed.sql.selectAll
@@ -107,10 +109,16 @@ class ExposedParticipantRepository : ParticipantRepository {
         val access = RoutesTable.select(RoutesTable.visibility, RoutesTable.creatorId)
             .where { RoutesTable.id eq EntityID(routeId, RoutesTable) }
             .singleOrNull()
-        if (access != null && access[RoutesTable.visibility] != "PUBLIC" &&
-            access[RoutesTable.creatorId].value != userId
-        ) {
-            return@transaction JoinResult.RouteNotFound
+        if (access != null) {
+            val creatorId = access[RoutesTable.creatorId].value
+            if (access[RoutesTable.visibility] != "PUBLIC" && creatorId != userId) {
+                return@transaction JoinResult.RouteNotFound
+            }
+            val blocked = UserBlocksTable.selectAll().where {
+                ((UserBlocksTable.blockerId eq userId) and (UserBlocksTable.blockedId eq creatorId)) or
+                    ((UserBlocksTable.blockerId eq creatorId) and (UserBlocksTable.blockedId eq userId))
+            }.any()
+            if (blocked) return@transaction JoinResult.RouteNotFound
         }
 
         if (locked.currentParticipants >= locked.maxParticipants) {

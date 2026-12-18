@@ -21,6 +21,7 @@ import com.walkingtogether.features.profile.EmailVerificationService
 import com.walkingtogether.features.profile.ExposedEmailCodeRepository
 import com.walkingtogether.features.profile.ProfileService
 import com.walkingtogether.features.profile.defaultEmailSender
+import com.walkingtogether.features.safety.SafetyService
 import com.walkingtogether.features.push.ChatPushNotifier
 import com.walkingtogether.features.push.ExposedPushTokenRepository
 import com.walkingtogether.features.push.NoopPushSender
@@ -145,6 +146,7 @@ fun Application.configureHttp(
         codeRepository = ExposedEmailCodeRepository(),
         emailSender = defaultEmailSender(),
     ),
+    safetyService: SafetyService = SafetyService(),
 ) {
     configureSerialization()
     configureHttpPlugins()
@@ -164,5 +166,6 @@ fun Application.configureHttp(
         mediaService = mediaService,
         profileService = profileService,
         emailService = emailService,
+        safetyService = safetyService,
     )
 }
