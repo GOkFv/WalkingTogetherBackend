@@ -10,8 +10,11 @@ import org.jetbrains.exposed.sql.deleteWhere
 import org.jetbrains.exposed.sql.insertAndGetId
 import org.jetbrains.exposed.sql.insertIgnore
 import org.jetbrains.exposed.sql.javatime.timestampWithTimeZone
+import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.transaction
+import org.jetbrains.exposed.sql.update
+import java.time.OffsetDateTime
 
 object UserBlocksTable : Table("user_blocks") {
     val blockerId = long("blocker_id")
@@ -46,7 +49,26 @@ interface SafetyRepository {
         reason: String,
         comment: String?,
     ): Long
+
+    suspend fun listReports(status: String?, limit: Int, offset: Int): List<ReportRecord>
+
+    suspend fun countReports(status: String?): Long
+
+    suspend fun findReport(id: Long): ReportRecord?
+
+    suspend fun updateReportStatus(id: Long, status: String): Boolean
 }
+
+data class ReportRecord(
+    val id: Long,
+    val reporterId: Long,
+    val targetType: String,
+    val targetId: Long,
+    val reason: String,
+    val comment: String?,
+    val status: String,
+    val createdAt: OffsetDateTime,
+)
 
 class ExposedSafetyRepository : SafetyRepository {
 
@@ -100,4 +122,45 @@ class ExposedSafetyRepository : SafetyRepository {
             it[ContentReportsTable.comment] = comment
         }.value
     }
+
+    override suspend fun listReports(status: String?, limit: Int, offset: Int): List<ReportRecord> =
+        transaction {
+            var query = ContentReportsTable.selectAll()
+            if (status != null) query = query.where { ContentReportsTable.status eq status }
+            query.orderBy(ContentReportsTable.createdAt to SortOrder.DESC, ContentReportsTable.id to SortOrder.DESC)
+                .limit(limit, offset.toLong())
+                .map { it.toReportRecord() }
+        }
+
+    override suspend fun countReports(status: String?): Long = transaction {
+        var query = ContentReportsTable.selectAll()
+        if (status != null) query = query.where { ContentReportsTable.status eq status }
+        query.count()
+    }
+
+    override suspend fun findReport(id: Long): ReportRecord? = transaction {
+        ContentReportsTable.selectAll()
+            .where { ContentReportsTable.id eq EntityID(id, ContentReportsTable) }
+            .limit(1)
+            .singleOrNull()
+            ?.toReportRecord()
+    }
+
+    override suspend fun updateReportStatus(id: Long, status: String): Boolean = transaction {
+        ContentReportsTable.update({ ContentReportsTable.id eq EntityID(id, ContentReportsTable) }) {
+            it[ContentReportsTable.status] = status
+        } > 0
+    }
+
+    private fun org.jetbrains.exposed.sql.ResultRow.toReportRecord(): ReportRecord =
+        ReportRecord(
+            id = this[ContentReportsTable.id].value,
+            reporterId = this[ContentReportsTable.reporterId],
+            targetType = this[ContentReportsTable.targetType],
+            targetId = this[ContentReportsTable.targetId],
+            reason = this[ContentReportsTable.reason],
+            comment = this[ContentReportsTable.comment],
+            status = this[ContentReportsTable.status],
+            createdAt = this[ContentReportsTable.createdAt],
+        )
 }

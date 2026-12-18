@@ -21,3 +21,30 @@ data class BlockedUsersResponse(
     val userIds: List<Long>,
     val users: List<BlockedUserDto> = emptyList(),
 )
+
+@Serializable
+data class ReportDto(
+    val id: Long,
+    val reporterId: Long,
+    val targetType: String,
+    val targetId: Long,
+    val targetTitle: String? = null,
+    val reason: String,
+    val comment: String? = null,
+    val status: String,
+    val createdAt: String,
+)
+
+@Serializable
+data class ReportListResponse(
+    val items: List<ReportDto>,
+    val total: Long,
+    val limit: Int,
+    val offset: Int,
+)
+
+@Serializable
+data class UpdateReportRequest(
+    val status: String,
+    val hideTarget: Boolean = false,
+)

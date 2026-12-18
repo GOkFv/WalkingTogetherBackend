@@ -38,6 +38,7 @@ import com.walkingtogether.features.routes.RouteService
 import com.walkingtogether.features.routes.routeRoutes
 import com.walkingtogether.features.safety.SafetyService
 import com.walkingtogether.features.safety.safetyRoutes
+import com.walkingtogether.features.safety.adminSafetyRoutes
 import com.walkingtogether.features.walks.ExposedWalkRepository
 import com.walkingtogether.features.walks.WalkService
 import com.walkingtogether.features.walks.walkRoutes
@@ -118,6 +119,7 @@ fun Application.configureRouting(
                 placesRoutes()
                 profileRoutes(profileService, emailService)
                 safetyRoutes(safetyService)
+                adminSafetyRoutes(safetyService)
             }
 
             // Registered outside `authenticate("auth-jwt")`: the handshake also
