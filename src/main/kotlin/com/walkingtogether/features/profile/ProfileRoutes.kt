@@ -18,8 +18,13 @@ import io.ktor.server.routing.route
 fun Route.profileRoutes(
     profileService: ProfileService,
     emailService: EmailVerificationService,
+    statsService: ProfileStatsService = ProfileStatsService(),
 ) {
     route("/profile") {
+        get("/stats") {
+            call.respond(statsService.getStats(call.requireUserId()))
+        }
+
         get {
             call.respond(profileService.getProfile(call.requireUserId()))
         }
