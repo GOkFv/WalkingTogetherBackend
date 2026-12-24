@@ -33,23 +33,16 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Gradle (with dependency cache)
+      - name: Set up Gradle (cache disabled: GitHub Actions storage quota is 0.5 GB)
         uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: true
 
       - name: Make gradlew executable
         run: chmod +x gradlew
 
       - name: Run tests and build
         run: ./gradlew test build --stacktrace
-
-      - name: Upload application jar
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: backend-jar
-          path: build/libs/*.jar
-          if-no-files-found: warn
-          retention-days: 14
 
       - name: Upload test reports on failure
         if: failure()
@@ -86,8 +79,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Set up Gradle (with dependency cache)
+      - name: Set up Gradle (cache disabled: GitHub Actions storage quota is 0.5 GB)
         uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: true
       - name: Make gradlew executable
         run: chmod +x gradlew
       - name: Apply Flyway migrations and inspect PostgreSQL schema
