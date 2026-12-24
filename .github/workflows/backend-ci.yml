@@ -33,7 +33,7 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Gradle (cache disabled: GitHub Actions storage quota is 0.5 GB)
+      - name: Set up Gradle (cache disabled for 0.5 GB storage quota)
         uses: gradle/actions/setup-gradle@v4
         with:
           cache-disabled: true
@@ -79,7 +79,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Set up Gradle (cache disabled: GitHub Actions storage quota is 0.5 GB)
+      - name: Set up Gradle (cache disabled for 0.5 GB storage quota)
         uses: gradle/actions/setup-gradle@v4
         with:
           cache-disabled: true
