@@ -121,4 +121,29 @@ class ChatPushNotifierTest {
 
         assertEquals("bob-token", fake.sent.single().token)
     }
+
+    @Test
+    fun `route events reach online users because they feed notification center`() = runBlocking {
+        repository.upsertToken(2L, "online-token", "RUSTORE")
+        val fake = FakePushSender()
+        val notifier = ChatPushNotifier(
+            repository = repository,
+            pushSender = fake,
+            routeAudience = { setOf(1L, 2L) },
+            routeTitle = { "Прогулка" },
+            isUserOnline = { true },
+        )
+
+        notifier.notifyRouteEvent(
+            routeId = 5L,
+            actorId = 1L,
+            title = "Новый участник",
+            body = "bob присоединился к маршруту",
+        )
+
+        val sent = fake.sent.single()
+        assertEquals("online-token", sent.token)
+        assertTrue(sent.title.contains("Новый участник"))
+        assertTrue(sent.body.contains("bob присоединился к маршруту"))
+    }
 }

@@ -126,7 +126,10 @@ class ChatPushNotifier(
         body: String,
     ) {
         if (!pushSender.enabled) return
-        val recipients = (routeAudience(routeId) - actorId).filterNot(isUserOnline)
+        // Unlike chat messages, route membership events have no WebSocket fan-out.
+        // Push them even to online users: besides the system notification, the
+        // Android receiver stores them in the in-app notification center.
+        val recipients = routeAudience(routeId) - actorId
         if (recipients.isEmpty()) return
         val tokens = repository.tokensForUsers(recipients)
             .filter { it.platform.equals(PUSH_PLATFORM, ignoreCase = true) }
