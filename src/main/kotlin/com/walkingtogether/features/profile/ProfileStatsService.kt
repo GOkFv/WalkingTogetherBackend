@@ -4,6 +4,7 @@ import com.walkingtogether.features.auth.table.Users
 import com.walkingtogether.features.participants.table.WalkParticipantsTable
 import com.walkingtogether.features.routes.table.RoutesTable
 import com.walkingtogether.features.walks.table.WalksTable
+import com.walkingtogether.features.walks.table.WalkTrackPointsTable
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -11,8 +12,10 @@ import kotlinx.serialization.Serializable
 import org.jetbrains.exposed.dao.id.EntityID
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.selectAll
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.inList
 import org.jetbrains.exposed.sql.transactions.transaction
 import java.time.Duration
+import java.time.OffsetDateTime
 import kotlin.math.roundToInt
 
 @Serializable
@@ -45,6 +48,7 @@ class ProfileStatsService(
         transaction {
             val userRef = EntityID(userId, Users)
             val walks = WalksTable.select(
+                WalksTable.id,
                 WalksTable.distanceKm,
                 WalksTable.startedAt,
                 WalksTable.finishedAt,
@@ -53,16 +57,43 @@ class ProfileStatsService(
                     (WalksTable.deletedAt.isNull()) and
                     (WalksTable.status eq "FINISHED")
             }.map { row ->
-                val start = row[WalksTable.startedAt]
-                val finish = row[WalksTable.finishedAt]
-                val minutes = if (finish != null) {
-                    Duration.between(start, finish).toMinutes().coerceAtLeast(0L)
-                } else 0L
-                row[WalksTable.distanceKm] to minutes
+                WalkForStats(
+                    id = row[WalksTable.id].value,
+                    distanceKm = row[WalksTable.distanceKm],
+                    startedAt = row[WalksTable.startedAt],
+                    finishedAt = row[WalksTable.finishedAt],
+                )
             }
 
-            val totalDistance = walks.sumOf { it.first }
-            val totalMinutes = walks.sumOf { it.second }
+            // Offline walks are synced later: started_at/finished_at then describe the
+            // upload time, while the GPS points kept the real recording timestamps.
+            // Prefer the track's first/last recordedAt when it has a positive span.
+            val pointRanges = if (walks.isEmpty()) emptyMap() else {
+                WalkTrackPointsTable
+                    .select(WalkTrackPointsTable.walkId, WalkTrackPointsTable.recordedAt)
+                    .where {
+                        WalkTrackPointsTable.walkId inList
+                            walks.map { EntityID(it.id, WalksTable) }
+                    }
+                    .groupBy { row -> row[WalkTrackPointsTable.walkId].value }
+                    .mapValues { (_, rows) ->
+                        val times = rows.map { row -> row[WalkTrackPointsTable.recordedAt] }
+                        times.min() to times.max()
+                    }
+            }
+            val walkDurations = walks.map { walk ->
+                val range = pointRanges[walk.id]
+                val trackMinutes = range?.let {
+                    Duration.between(it.first, it.second).toMinutes().coerceAtLeast(0L)
+                } ?: 0L
+                val legacyMinutes = if (walk.finishedAt != null) {
+                    Duration.between(walk.startedAt, walk.finishedAt).toMinutes().coerceAtLeast(0L)
+                } else 0L
+                walk.distanceKm to if (trackMinutes > 0L) trackMinutes else legacyMinutes
+            }
+
+            val totalDistance = walkDurations.sumOf { it.first }
+            val totalMinutes = walkDurations.sumOf { it.second }
             val avgSpeed = if (totalMinutes > 0) {
                 (totalDistance / (totalMinutes / 60.0) * 10.0).roundToInt() / 10.0
             } else null
@@ -94,6 +125,13 @@ class ProfileStatsService(
             )
         }
     }
+
+    private data class WalkForStats(
+        val id: Long,
+        val distanceKm: Double,
+        val startedAt: OffsetDateTime,
+        val finishedAt: OffsetDateTime?,
+    )
 
     private fun buildAchievements(
         totalWalks: Int,
