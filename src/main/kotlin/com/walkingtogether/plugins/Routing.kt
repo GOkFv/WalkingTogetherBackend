@@ -121,7 +121,7 @@ fun Application.configureRouting(
                 pushRoutes(pushTokenService)
                 mediaRoutes(mediaService)
                 placesRoutes()
-                profileRoutes(profileService, emailService)
+                profileRoutes(profileService, emailService, authService)
                 safetyRoutes(safetyService)
                 adminSafetyRoutes(safetyService)
             }

@@ -11,6 +11,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -116,5 +119,32 @@ class AuthServiceTest {
     fun `getMe throws not found for unknown user`() = runBlocking {
         assertFailsWith<NotFoundException> { service.getMe(999L) }
         Unit
+    }
+
+    @Test
+    fun `delete account checks password, removes user and revokes existing token`() = runBlocking {
+        val registered = service.register(
+            RegisterRequest(email = "delete@example.com", password = "secret123")
+        )
+        val userId = jwtService.verifier().verify(registered.token).getClaim("userId").asLong()
+
+        val wrong = assertFailsWith<UnauthorizedException> {
+            service.deleteAccount(userId, "wrong-password")
+        }
+        assertEquals("invalid_password", wrong.errorCode)
+        assertNotNull(repository.findById(userId), "wrong password must not delete the account")
+
+        service.deleteAccount(userId, "secret123")
+
+        assertNull(repository.findById(userId))
+        assertTrue(repository.isAccountDeleted(userId))
+        assertFalse(service.isTokenVersionValid(userId, tokenVersion = 0))
+
+        // The email is free again and a fresh account gets a different id.
+        val again = service.register(
+            RegisterRequest(email = "delete@example.com", password = "new-secret")
+        )
+        val newId = jwtService.verifier().verify(again.token).getClaim("userId").asLong()
+        assertNotEquals(userId, newId)
     }
 }

@@ -69,8 +69,9 @@ fun Application.module() {
         log.info("Database pool closed")
     }
 
+    val mediaStorage = MediaStorage(rootPath = config.media.root)
     val authService = AuthService(
-        repository = ExposedAuthRepository(),
+        repository = ExposedAuthRepository(mediaStorage),
         jwtService = JwtService(
             secret = config.jwt.secret,
             issuer = config.jwt.issuer,
@@ -82,7 +83,7 @@ fun Application.module() {
 
     val mediaService = MediaService(
         repository = ExposedMediaRepository(),
-        storage = MediaStorage(rootPath = config.media.root),
+        storage = mediaStorage,
         routeRepository = ExposedRouteRepository(),
         walkRepository = ExposedWalkRepository(),
     )

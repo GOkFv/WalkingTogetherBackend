@@ -24,6 +24,9 @@ data class UpdateAvatarRequest(
 )
 
 @Serializable
+data class DeleteAccountRequest(val password: String)
+
+@Serializable
 data class UpdateStatusRequest(val status: String)
 
 @Serializable

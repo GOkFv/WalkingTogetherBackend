@@ -8,6 +8,7 @@ import java.time.ZoneOffset
 class InMemoryAuthRepository : AuthRepository {
 
     private val users = mutableListOf<User>()
+    private val deletedIds = mutableSetOf<Long>()
     private var nextId = 1L
 
     override suspend fun createUser(email: String, passwordHash: String, username: String): Long {
@@ -41,4 +42,12 @@ class InMemoryAuthRepository : AuthRepository {
         )
         return true
     }
+
+    override suspend fun deleteUser(userId: Long): Boolean {
+        val removed = users.removeAll { it.id == userId }
+        if (removed) deletedIds += userId
+        return removed
+    }
+
+    override suspend fun isAccountDeleted(userId: Long): Boolean = userId in deletedIds
 }

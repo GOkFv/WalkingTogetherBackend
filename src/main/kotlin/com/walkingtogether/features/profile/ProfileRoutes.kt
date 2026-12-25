@@ -2,6 +2,7 @@ package com.walkingtogether.features.profile
 
 import com.walkingtogether.core.http.receiveJson
 import com.walkingtogether.core.http.requireUserId
+import com.walkingtogether.features.auth.AuthService
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.call
@@ -18,6 +19,7 @@ import io.ktor.server.routing.route
 fun Route.profileRoutes(
     profileService: ProfileService,
     emailService: EmailVerificationService,
+    authService: AuthService,
     statsService: ProfileStatsService = ProfileStatsService(),
 ) {
     route("/profile") {
@@ -32,6 +34,12 @@ fun Route.profileRoutes(
         put {
             val request = call.receiveJson<UpdateProfileRequest>()
             call.respond(profileService.updateProfile(call.requireUserId(), request))
+        }
+
+        delete("/account") {
+            val request = call.receiveJson<DeleteAccountRequest>()
+            authService.deleteAccount(call.requireUserId(), request.password)
+            call.respond(HttpStatusCode.NoContent)
         }
 
         put("/status") {

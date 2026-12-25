@@ -41,7 +41,7 @@ class PostgresIntegrationTest {
                         "walk_participants", "chat_messages", "chat_reads", "user_media",
                         "user_interests", "user_avatars", "email_verification_codes",
                         "user_saved_places", "route_completions", "route_ratings",
-                        "user_blocks", "content_reports", "push_tokens",
+                        "user_blocks", "content_reports", "push_tokens", "deleted_accounts",
                     )
                     assertTrue(
                         tables.containsAll(required),
@@ -52,7 +52,7 @@ class PostgresIntegrationTest {
                     "SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank DESC LIMIT 1"
                 ).use { rs ->
                     assertTrue(rs.next())
-                    assertEquals("16", rs.getString(1))
+                    assertEquals("17", rs.getString(1))
                 }
                 st.executeQuery(
                     "SELECT count(*) FROM flyway_schema_history WHERE success = false"

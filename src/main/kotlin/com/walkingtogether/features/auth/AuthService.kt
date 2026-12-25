@@ -89,9 +89,25 @@ class AuthService(
      */
     suspend fun isTokenVersionValid(userId: Long, tokenVersion: Int): Boolean =
         withContext(ioDispatcher) {
+            if (repository.isAccountDeleted(userId)) return@withContext false
             val user = repository.findById(userId) ?: return@withContext true
             user.tokenVersion == tokenVersion
         }
+
+    /**
+     * Irreversible account deletion. Password confirmation and a small per-account
+     * attempt limit protect against misuse of a stolen session token.
+     */
+    suspend fun deleteAccount(userId: Long, password: String) {
+        rateLimiter.check("account-delete:$userId", limit = 5, windowSeconds = 600)
+        val user = withContext(ioDispatcher) { repository.findById(userId) }
+            ?: throw NotFoundException("User not found")
+        val matches = withContext(ioDispatcher) {
+            hasher.verify(password, user.passwordHash)
+        }
+        if (!matches) throw UnauthorizedException("Invalid password", "invalid_password")
+        withContext(ioDispatcher) { repository.deleteUser(userId) }
+    }
 
     suspend fun getMe(userId: Long): UserResponse {
         val user = withContext(ioDispatcher) { repository.findById(userId) }
