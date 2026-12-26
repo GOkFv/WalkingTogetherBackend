@@ -29,6 +29,7 @@ import io.ktor.server.routing.route
 fun Route.routeRoutes(
     routeService: RouteService,
     footRouteService: OsrmFootRouteService? = null,
+    liveLocationService: RouteLiveLocationService? = null,
 ) {
     route("/routes") {
 
@@ -84,6 +85,26 @@ fun Route.routeRoutes(
             val id = call.requirePathId()
             val request = call.receiveJson<ReplaceRoutePointsRequest>()
             call.respond(routeService.replacePoints(userId, id, request))
+        }
+
+        post("/{id}/finish") {
+            val userId = call.requireUserId()
+            val id = call.requirePathId()
+            call.respond(routeService.finish(userId, id))
+        }
+
+        put("/{id}/location") {
+            val service = liveLocationService
+                ?: throw ApiException(HttpStatusCode.ServiceUnavailable, "location_unavailable", "Геолокация недоступна")
+            val request = call.receiveJson<UpdateRouteLocationRequest>()
+            service.update(call.requireUserId(), call.requirePathId(), request)
+            call.respond(HttpStatusCode.NoContent)
+        }
+
+        get("/{id}/locations") {
+            val service = liveLocationService
+                ?: throw ApiException(HttpStatusCode.ServiceUnavailable, "location_unavailable", "Геолокация недоступна")
+            call.respond(service.list(call.requireUserId(), call.requirePathId()))
         }
 
         delete("/{id}") {

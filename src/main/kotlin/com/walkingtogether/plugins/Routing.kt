@@ -35,6 +35,7 @@ import com.walkingtogether.features.push.PushTokenService
 import com.walkingtogether.features.push.pushRoutes
 import com.walkingtogether.features.routes.ExposedRouteRepository
 import com.walkingtogether.features.routes.OsrmFootRouteService
+import com.walkingtogether.features.routes.RouteLiveLocationService
 import com.walkingtogether.features.routes.RouteService
 import com.walkingtogether.features.routes.routeRoutes
 import com.walkingtogether.features.routes.RouteFeedbackService
@@ -67,7 +68,8 @@ fun Application.configureRouting(
     // in-memory implementations explicitly.
     routeService: RouteService = RouteService(ExposedRouteRepository()),
     footRouteService: OsrmFootRouteService = OsrmFootRouteService(null),
-    friendService: FriendService = FriendService(),
+    liveLocationService: RouteLiveLocationService = RouteLiveLocationService(),
+    friendService: FriendService? = null,
     walkService: WalkService = WalkService(ExposedWalkRepository()),
     participantService: ParticipantService = ParticipantService(ExposedParticipantRepository()),
     inviteService: InviteService = InviteService(ExposedRouteRepository(), ExposedInviteRepository()),
@@ -96,6 +98,7 @@ fun Application.configureRouting(
     safetyService: SafetyService = SafetyService(),
     routeFeedbackService: RouteFeedbackService = RouteFeedbackService(),
 ) {
+    val actualFriendService = friendService ?: FriendService(chatPushNotifier = chatPushNotifier)
     routing {
         get("/health") {
             val databaseUp = withContext(Dispatchers.IO) { healthCheck() }
@@ -117,8 +120,8 @@ fun Application.configureRouting(
         // MVP simplification: every domain endpoint requires a valid JWT.
         route("/api/v1") {
             authenticate("auth-jwt") {
-                routeRoutes(routeService, footRouteService)
-                friendRoutes(friendService, profileService, inviteService, chatPushNotifier)
+                routeRoutes(routeService, footRouteService, liveLocationService)
+                friendRoutes(actualFriendService, profileService, inviteService, chatPushNotifier)
                 routeFeedbackRoutes(routeFeedbackService)
                 walkRoutes(walkService)
                 participantRoutes(participantService, chatPushNotifier)

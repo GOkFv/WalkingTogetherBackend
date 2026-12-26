@@ -34,6 +34,7 @@ import com.walkingtogether.features.routes.RouteService
 import com.walkingtogether.features.walks.ExposedWalkRepository
 import com.walkingtogether.features.walks.OsrmFootMapMatcher
 import com.walkingtogether.features.routes.OsrmFootRouteService
+import com.walkingtogether.features.routes.RouteLiveLocationService
 import com.walkingtogether.features.friends.FriendService
 import com.walkingtogether.features.walks.WalkService
 import com.walkingtogether.plugins.configureHttpPlugins
@@ -118,7 +119,8 @@ fun Application.configureHttp(
     healthCheck: () -> Boolean,
     routeService: RouteService = RouteService(ExposedRouteRepository()),
     footRouteService: OsrmFootRouteService = OsrmFootRouteService(null),
-    friendService: FriendService = FriendService(),
+    liveLocationService: RouteLiveLocationService = RouteLiveLocationService(),
+    friendService: FriendService? = null,
     walkService: WalkService = WalkService(ExposedWalkRepository()),
     participantService: ParticipantService = ParticipantService(ExposedParticipantRepository()),
     inviteService: InviteService = InviteService(ExposedRouteRepository(), ExposedInviteRepository()),
@@ -163,6 +165,7 @@ fun Application.configureHttp(
         healthCheck,
         routeService,
         footRouteService = footRouteService,
+        liveLocationService = liveLocationService,
         friendService = friendService,
         walkService = walkService,
         participantService = participantService,

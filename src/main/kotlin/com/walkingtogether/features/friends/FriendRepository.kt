@@ -37,6 +37,7 @@ interface FriendRepository {
     suspend fun friendCode(userId: Long): String?
     suspend fun findUserIdByFriendCode(code: String): Long?
     suspend fun findRelationship(a: Long, b: Long): FriendshipRecord?
+    suspend fun findRequestById(requestId: Long): FriendshipRecord?
     suspend fun createRequest(requesterId: Long, addresseeId: Long, now: OffsetDateTime): Long
     suspend fun acceptRequest(requestId: Long, addresseeId: Long, now: OffsetDateTime): Boolean
     suspend fun declineRequest(requestId: Long, addresseeId: Long): Boolean
@@ -70,6 +71,14 @@ class ExposedFriendRepository : FriendRepository {
     override suspend fun findRelationship(a: Long, b: Long): FriendshipRecord? = transaction {
         FriendshipsTable.selectAll()
             .where { friendshipPairFilter(a, b) }
+            .limit(1)
+            .singleOrNull()
+            ?.toRecord()
+    }
+
+    override suspend fun findRequestById(requestId: Long): FriendshipRecord? = transaction {
+        FriendshipsTable.selectAll()
+            .where { FriendshipsTable.id eq requestId }
             .limit(1)
             .singleOrNull()
             ?.toRecord()

@@ -189,6 +189,53 @@ class ChatPushNotifier(
         }
     }
 
+    fun dispatchFriendRequest(targetUserId: Long, actorName: String?): Job {
+        if (!pushSender.enabled) return Job()
+        return scope.launch {
+            try {
+                notifyFriendEvent(
+                    targetUserId = targetUserId,
+                    titleText = "Заявка в друзья",
+                    bodyText = "${actorName?.trim()?.takeIf { it.isNotEmpty() } ?: "Пользователь"} хочет добавить вас в друзья",
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log.warn("Friend request push to {} failed", targetUserId, e)
+            }
+        }
+    }
+
+    fun dispatchFriendAccepted(targetUserId: Long, actorName: String?): Job {
+        if (!pushSender.enabled) return Job()
+        return scope.launch {
+            try {
+                notifyFriendEvent(
+                    targetUserId = targetUserId,
+                    titleText = "Заявка принята",
+                    bodyText = "${actorName?.trim()?.takeIf { it.isNotEmpty() } ?: "Пользователь"} принял(а) вашу заявку в друзья",
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log.warn("Friend accepted push to {} failed", targetUserId, e)
+            }
+        }
+    }
+
+    private suspend fun notifyFriendEvent(targetUserId: Long, titleText: String, bodyText: String) {
+        if (!pushSender.enabled) return
+        val tokens = repository.tokensForUsers(setOf(targetUserId))
+            .filter { it.platform.equals(PUSH_PLATFORM, ignoreCase = true) }
+        if (tokens.isEmpty()) return
+        val title = PushText.title(titleText)
+        val body = PushText.body(bodyText)
+        coroutineScope {
+            tokens.map { record -> async { deliver(record, title, body, "walktogether://friends") } }
+                .awaitAll()
+        }
+    }
+
     private suspend fun deliver(
         record: PushTokenRecord,
         title: String,

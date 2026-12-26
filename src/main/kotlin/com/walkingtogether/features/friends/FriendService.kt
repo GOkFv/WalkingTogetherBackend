@@ -7,6 +7,7 @@ import com.walkingtogether.features.profile.ExposedProfileRepository
 import com.walkingtogether.features.profile.ProfileRepository
 import com.walkingtogether.features.profile.StoredProfile
 import com.walkingtogether.features.profile.Zodiac
+import com.walkingtogether.features.push.ChatPushNotifier
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -21,6 +22,7 @@ class FriendService(
     private val profileRepository: ProfileRepository = ExposedProfileRepository(),
     private val clock: Clock = Clock.systemUTC(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val chatPushNotifier: ChatPushNotifier? = null,
 ) {
     suspend fun overview(userId: Long): FriendsOverviewResponse = withContext(ioDispatcher) {
         repository.overview(userId)
@@ -38,7 +40,10 @@ class FriendService(
             }
             val existing = repository.findRelationship(userId, targetId)
             when {
-                existing == null -> repository.createRequest(userId, targetId, now())
+                existing == null -> {
+                    repository.createRequest(userId, targetId, now())
+                    chatPushNotifier?.dispatchFriendRequest(targetId, usernameOf(userId))
+                }
                 existing.status == "ACCEPTED" -> throw ConflictException(
                     "Пользователь уже у вас в друзьях",
                     "already_friends",
@@ -52,6 +57,7 @@ class FriendService(
                     if (!repository.acceptRequest(existing.id, userId, now())) {
                         throw NotFoundException("Заявка не найдена")
                     }
+                    chatPushNotifier?.dispatchFriendAccepted(existing.requesterId, usernameOf(userId))
                 }
             }
             repository.overview(userId)
@@ -59,8 +65,12 @@ class FriendService(
 
     suspend fun acceptRequest(userId: Long, requestId: Long): FriendsOverviewResponse =
         withContext(ioDispatcher) {
+            val pending = repository.findRequestById(requestId)
             if (!repository.acceptRequest(requestId, userId, now())) {
                 throw NotFoundException("Заявка не найдена")
+            }
+            if (pending != null) {
+                chatPushNotifier?.dispatchFriendAccepted(pending.requesterId, usernameOf(userId))
             }
             repository.overview(userId)
         }
@@ -98,6 +108,9 @@ class FriendService(
         withContext(ioDispatcher) { repository.areFriends(a, b) }
 
     private fun now(): OffsetDateTime = OffsetDateTime.now(clock.withZone(ZoneOffset.UTC))
+
+    private suspend fun usernameOf(userId: Long): String? =
+        profileRepository.getProfile(userId)?.username
 
     private fun StoredProfile.toPublicProfile(): PublicProfileResponse {
         val day = birthDay

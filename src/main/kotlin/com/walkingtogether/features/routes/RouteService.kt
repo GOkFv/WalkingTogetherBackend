@@ -88,6 +88,20 @@ class RouteService(
         }
     }
 
+    /** Owner finished walking the route: keep it for history but hide it from active lists. */
+    suspend fun finish(userId: Long, id: Long): RouteDto = withContext(ioDispatcher) {
+        val current = repository.findActiveById(id) ?: throw notFound()
+        requireOwner(current, userId)
+        if (current.status == "FINISHED") return@withContext current.toDto()
+        repository.update(
+            current.copy(
+                status = "FINISHED",
+                version = current.version + 1,
+                updatedAt = clock(),
+            )
+        )?.toDto() ?: throw notFound()
+    }
+
     private fun requireOwner(route: RouteRecord, userId: Long) {
         if (route.creatorId != userId) {
             throw ForbiddenException("Only the route creator can modify this route")
