@@ -34,6 +34,7 @@ import com.walkingtogether.features.push.NoopPushSender
 import com.walkingtogether.features.push.PushTokenService
 import com.walkingtogether.features.push.pushRoutes
 import com.walkingtogether.features.routes.ExposedRouteRepository
+import com.walkingtogether.features.routes.OsrmFootRouteService
 import com.walkingtogether.features.routes.RouteService
 import com.walkingtogether.features.routes.routeRoutes
 import com.walkingtogether.features.routes.RouteFeedbackService
@@ -63,6 +64,7 @@ fun Application.configureRouting(
     // Defaults keep the wiring in one place for the real server; tests inject
     // in-memory implementations explicitly.
     routeService: RouteService = RouteService(ExposedRouteRepository()),
+    footRouteService: OsrmFootRouteService = OsrmFootRouteService(null),
     walkService: WalkService = WalkService(ExposedWalkRepository()),
     participantService: ParticipantService = ParticipantService(ExposedParticipantRepository()),
     inviteService: InviteService = InviteService(ExposedRouteRepository(), ExposedInviteRepository()),
@@ -112,7 +114,7 @@ fun Application.configureRouting(
         // MVP simplification: every domain endpoint requires a valid JWT.
         route("/api/v1") {
             authenticate("auth-jwt") {
-                routeRoutes(routeService)
+                routeRoutes(routeService, footRouteService)
                 routeFeedbackRoutes(routeFeedbackService)
                 walkRoutes(walkService)
                 participantRoutes(participantService, chatPushNotifier)

@@ -1,6 +1,7 @@
 package com.walkingtogether.features.routes
 
 import com.walkingtogether.core.http.Pagination
+import com.walkingtogether.core.http.ApiException
 import com.walkingtogether.core.http.intQuery
 import com.walkingtogether.core.http.receiveJson
 import com.walkingtogether.core.http.requirePathId
@@ -8,6 +9,7 @@ import com.walkingtogether.core.http.requireUserId
 import com.walkingtogether.core.http.ValidationException
 import com.walkingtogether.core.validation.InputValidation
 import com.walkingtogether.features.routes.models.CreateRouteRequest
+import com.walkingtogether.features.routes.models.RoutePreviewRequest
 import com.walkingtogether.features.routes.models.ReplaceRoutePointsRequest
 import com.walkingtogether.features.routes.models.UpdateRouteRequest
 import io.ktor.http.HttpStatusCode
@@ -24,8 +26,22 @@ import io.ktor.server.routing.route
  * `/api/v1/routes` endpoints. The caller (`configureRouting`) wraps them in
  * `authenticate("auth-jwt")`, so every handler has a [com.walkingtogether.core.http.requireUserId].
  */
-fun Route.routeRoutes(routeService: RouteService) {
+fun Route.routeRoutes(
+    routeService: RouteService,
+    footRouteService: OsrmFootRouteService? = null,
+) {
     route("/routes") {
+
+        post("/preview") {
+            call.requireUserId()
+            val request = call.receiveJson<RoutePreviewRequest>()
+            val service = footRouteService ?: throw ApiException(
+                HttpStatusCode.ServiceUnavailable,
+                "route_preview_unavailable",
+                "Построение пешего маршрута временно недоступно",
+            )
+            call.respond(service.preview(request))
+        }
 
         post {
             val userId = call.requireUserId()

@@ -33,6 +33,7 @@ import com.walkingtogether.features.routes.ExposedRouteRepository
 import com.walkingtogether.features.routes.RouteService
 import com.walkingtogether.features.walks.ExposedWalkRepository
 import com.walkingtogether.features.walks.OsrmFootMapMatcher
+import com.walkingtogether.features.routes.OsrmFootRouteService
 import com.walkingtogether.features.walks.WalkService
 import com.walkingtogether.plugins.configureHttpPlugins
 import com.walkingtogether.plugins.configureRouting
@@ -103,6 +104,7 @@ fun Application.module() {
         walkService = walkService,
         pushSender = pushSender,
         mediaService = mediaService,
+        footRouteService = OsrmFootRouteService(config.osrmUrl),
     )
 }
 
@@ -114,6 +116,7 @@ fun Application.configureHttp(
     authService: AuthService,
     healthCheck: () -> Boolean,
     routeService: RouteService = RouteService(ExposedRouteRepository()),
+    footRouteService: OsrmFootRouteService = OsrmFootRouteService(null),
     walkService: WalkService = WalkService(ExposedWalkRepository()),
     participantService: ParticipantService = ParticipantService(ExposedParticipantRepository()),
     inviteService: InviteService = InviteService(ExposedRouteRepository(), ExposedInviteRepository()),
@@ -157,11 +160,12 @@ fun Application.configureHttp(
         authService,
         healthCheck,
         routeService,
-        walkService,
-        participantService,
-        inviteService,
-        chatService,
-        chatHub,
+        footRouteService = footRouteService,
+        walkService = walkService,
+        participantService = participantService,
+        inviteService = inviteService,
+        chatService = chatService,
+        chatHub = chatHub,
         pushTokenService = pushTokenService,
         chatPushNotifier = chatPushNotifier,
         mediaService = mediaService,

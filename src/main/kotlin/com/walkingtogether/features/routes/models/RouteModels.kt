@@ -52,6 +52,12 @@ data class ReplaceRoutePointsRequest(
     val points: List<RoutePointInput> = emptyList(),
 )
 
+/** `POST /routes/preview`: control points for a walking line preview. */
+@Serializable
+data class RoutePreviewRequest(
+    val points: List<RoutePointInput> = emptyList(),
+)
+
 // ---------------------------------------------------------------------------
 // Responses
 // ---------------------------------------------------------------------------
@@ -63,6 +69,19 @@ data class RoutePointDto(
     val latitude: Double,
     val longitude: Double,
     val kind: String,
+)
+
+@Serializable
+data class RoutePreviewPoint(
+    val latitude: Double,
+    val longitude: Double,
+)
+
+@Serializable
+data class RoutePreviewResponse(
+    val points: List<RoutePreviewPoint>,
+    val distanceMeters: Double = 0.0,
+    val durationSeconds: Double = 0.0,
 )
 
 /** Full route representation, used by create/update/detail responses. */
