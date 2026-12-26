@@ -144,6 +144,51 @@ class ChatPushNotifier(
         }
     }
 
+    /** Targeted friend invitation for a route; only [recipientIds] receive it. */
+    fun dispatchFriendInvite(
+        routeId: Long,
+        recipientIds: Set<Long>,
+        actorName: String?,
+        code: String,
+    ): Job {
+        if (!pushSender.enabled) return Job()
+        return scope.launch {
+            try {
+                notifyFriendInvite(routeId, recipientIds, actorName, code)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log.warn("Friend invite push dispatch for route {} failed", routeId, e)
+            }
+        }
+    }
+
+    suspend fun notifyFriendInvite(
+        routeId: Long,
+        recipientIds: Set<Long>,
+        actorName: String?,
+        code: String,
+    ) {
+        if (!pushSender.enabled || recipientIds.isEmpty()) return
+        val tokens = repository.tokensForUsers(recipientIds)
+            .filter { it.platform.equals(PUSH_PLATFORM, ignoreCase = true) }
+        if (tokens.isEmpty()) return
+        val routeTitle = routeTitle(routeId)
+        val title = PushText.title("Приглашение в маршрут")
+        val rawBody = buildString {
+            append(actorName?.trim()?.takeIf { it.isNotEmpty() } ?: "Друг")
+            append(" приглашает в маршрут")
+            if (!routeTitle.isNullOrBlank()) append(" «$routeTitle»")
+            append(". Код: $code")
+        }
+        val body = PushText.body(rawBody)
+        val clickAction = inviteDeepLink(code, routeTitle)
+        coroutineScope {
+            tokens.map { record -> async { deliver(record, title, body, clickAction) } }
+                .awaitAll()
+        }
+    }
+
     private suspend fun deliver(
         record: PushTokenRecord,
         title: String,
@@ -187,6 +232,15 @@ class ChatPushNotifier(
                 StandardCharsets.UTF_8.name()
             )
             return "walktogether://chat/$routeId?title=$encoded"
+        }
+
+        /** Deep link handled by MainActivity: `walktogether://invite/{code}?title=...`. */
+        fun inviteDeepLink(code: String, routeTitle: String?): String {
+            val encoded = URLEncoder.encode(
+                routeTitle?.trim().orEmpty(),
+                StandardCharsets.UTF_8.name()
+            )
+            return "walktogether://invite/${code.trim()}?title=$encoded"
         }
     }
 }

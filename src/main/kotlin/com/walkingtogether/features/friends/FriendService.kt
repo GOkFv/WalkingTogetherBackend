@@ -94,6 +94,9 @@ class FriendService(
             viewerId == targetId || repository.hasRelationship(viewerId, targetId)
         }
 
+    suspend fun areFriends(a: Long, b: Long): Boolean =
+        withContext(ioDispatcher) { repository.areFriends(a, b) }
+
     private fun now(): OffsetDateTime = OffsetDateTime.now(clock.withZone(ZoneOffset.UTC))
 
     private fun StoredProfile.toPublicProfile(): PublicProfileResponse {

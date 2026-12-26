@@ -14,6 +14,11 @@ data class CreateInviteRequest(
     val maxUses: Int? = null,
 )
 
+@Serializable
+data class InviteFriendsRequest(
+    val userIds: List<Long> = emptyList(),
+)
+
 // ---------------------------------------------------------------------------
 // Responses
 // ---------------------------------------------------------------------------

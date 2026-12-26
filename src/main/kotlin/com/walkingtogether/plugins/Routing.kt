@@ -118,7 +118,7 @@ fun Application.configureRouting(
         route("/api/v1") {
             authenticate("auth-jwt") {
                 routeRoutes(routeService, footRouteService)
-                friendRoutes(friendService, profileService)
+                friendRoutes(friendService, profileService, inviteService, chatPushNotifier)
                 routeFeedbackRoutes(routeFeedbackService)
                 walkRoutes(walkService)
                 participantRoutes(participantService, chatPushNotifier)
