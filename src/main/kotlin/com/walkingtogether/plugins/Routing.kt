@@ -39,6 +39,8 @@ import com.walkingtogether.features.routes.RouteService
 import com.walkingtogether.features.routes.routeRoutes
 import com.walkingtogether.features.routes.RouteFeedbackService
 import com.walkingtogether.features.routes.routeFeedbackRoutes
+import com.walkingtogether.features.friends.FriendService
+import com.walkingtogether.features.friends.friendRoutes
 import com.walkingtogether.features.safety.SafetyService
 import com.walkingtogether.features.safety.safetyRoutes
 import com.walkingtogether.features.safety.adminSafetyRoutes
@@ -65,6 +67,7 @@ fun Application.configureRouting(
     // in-memory implementations explicitly.
     routeService: RouteService = RouteService(ExposedRouteRepository()),
     footRouteService: OsrmFootRouteService = OsrmFootRouteService(null),
+    friendService: FriendService = FriendService(),
     walkService: WalkService = WalkService(ExposedWalkRepository()),
     participantService: ParticipantService = ParticipantService(ExposedParticipantRepository()),
     inviteService: InviteService = InviteService(ExposedRouteRepository(), ExposedInviteRepository()),
@@ -115,6 +118,7 @@ fun Application.configureRouting(
         route("/api/v1") {
             authenticate("auth-jwt") {
                 routeRoutes(routeService, footRouteService)
+                friendRoutes(friendService, profileService)
                 routeFeedbackRoutes(routeFeedbackService)
                 walkRoutes(walkService)
                 participantRoutes(participantService, chatPushNotifier)

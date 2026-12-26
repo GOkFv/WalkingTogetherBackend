@@ -135,6 +135,7 @@ class ProfileService(
             availableInterests = ProfileCatalog.INTERESTS,
             avatarUpdatedAt = avatarUpdatedAt?.toString(),
             status = status,
+            friendCode = friendCode,
         )
     }
 

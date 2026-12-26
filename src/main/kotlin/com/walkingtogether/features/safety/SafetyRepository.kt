@@ -1,11 +1,13 @@
 package com.walkingtogether.features.safety
 
 import com.walkingtogether.features.auth.table.Users
+import com.walkingtogether.features.friends.FriendshipsTable
 import org.jetbrains.exposed.dao.id.LongIdTable
 import org.jetbrains.exposed.dao.id.EntityID
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.Table
 import org.jetbrains.exposed.sql.and
+import org.jetbrains.exposed.sql.or
 import org.jetbrains.exposed.sql.deleteWhere
 import org.jetbrains.exposed.sql.insertAndGetId
 import org.jetbrains.exposed.sql.insertIgnore
@@ -85,6 +87,13 @@ class ExposedSafetyRepository : SafetyRepository {
             UserBlocksTable.insertIgnore {
                 it[UserBlocksTable.blockerId] = blockerId
                 it[UserBlocksTable.blockedId] = blockedId
+            }
+            // A block ends any friendship and pending requests in both directions.
+            FriendshipsTable.deleteWhere {
+                ((FriendshipsTable.requesterId eq EntityID(blockerId, Users)) and
+                    (FriendshipsTable.addresseeId eq EntityID(blockedId, Users))) or
+                    ((FriendshipsTable.requesterId eq EntityID(blockedId, Users)) and
+                        (FriendshipsTable.addresseeId eq EntityID(blockerId, Users)))
             }
         }
     }

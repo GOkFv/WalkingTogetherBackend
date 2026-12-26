@@ -5,6 +5,7 @@ import com.walkingtogether.features.auth.table.Users
 import com.walkingtogether.features.chat.table.ChatMessagesTable
 import com.walkingtogether.features.media.MediaStorage
 import com.walkingtogether.features.media.table.UserMediaTable
+import com.walkingtogether.features.friends.FriendCode
 import org.jetbrains.exposed.dao.id.EntityID
 import org.jetbrains.exposed.sql.ResultRow
 import org.jetbrains.exposed.sql.Table
@@ -59,6 +60,7 @@ class ExposedAuthRepository(
                 it[Users.email] = email
                 it[Users.passwordHash] = passwordHash
                 it[Users.username] = username
+                it[Users.friendCode] = FriendCode.generate()
             }.value
         }
 

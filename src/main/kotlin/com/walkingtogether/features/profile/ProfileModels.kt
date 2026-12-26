@@ -55,6 +55,7 @@ data class ProfileResponse(
     val availableInterests: List<String> = ProfileCatalog.INTERESTS,
     val avatarUpdatedAt: String? = null,
     val status: String = "HIDDEN",
+    val friendCode: String = "",
 )
 
 /** Internal persistence record; never returned to clients directly. */
@@ -71,6 +72,7 @@ data class StoredProfile(
     val interests: List<String>,
     val avatarUpdatedAt: OffsetDateTime? = null,
     val status: String = "HIDDEN",
+    val friendCode: String = "",
 )
 
 data class StoredAvatar(

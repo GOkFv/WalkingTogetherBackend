@@ -235,5 +235,6 @@ class ExposedProfileRepository : ProfileRepository {
         interests = interests,
         avatarUpdatedAt = avatarUpdatedAt,
         status = this[Users.availabilityStatus],
+        friendCode = this[Users.friendCode],
     )
 }
