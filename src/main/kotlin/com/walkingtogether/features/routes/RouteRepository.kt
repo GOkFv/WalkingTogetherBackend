@@ -7,6 +7,8 @@ import com.walkingtogether.features.routes.table.RoutePointsTable
 import com.walkingtogether.features.routes.table.RoutesTable
 import com.walkingtogether.features.participants.table.WalkParticipantsTable
 import com.walkingtogether.features.safety.UserBlocksTable
+import com.walkingtogether.features.friends.FriendshipsTable
+import com.walkingtogether.features.social.UserFollowsTable
 import org.jetbrains.exposed.dao.id.EntityID
 import org.jetbrains.exposed.exceptions.ExposedSQLException
 import org.jetbrains.exposed.sql.Op
@@ -129,14 +131,43 @@ class ExposedRouteRepository : RouteRepository {
             }
             .any()
         if (blocked) return@transaction null
-        if (route.visibility == "PUBLIC" || route.creatorId == viewerId) return@transaction route
+        if (canViewRoute(route, viewerId)) return@transaction route
+        return@transaction null
+    }
+
+    private fun canViewRoute(route: RouteRecord, viewerId: Long): Boolean {
+        if (route.creatorId == viewerId) return true
+        val viewerEntity = EntityID(viewerId, Users)
         val participant = WalkParticipantsTable.selectAll()
             .where {
-                (WalkParticipantsTable.routeId eq EntityID(id, RoutesTable)) and
-                    (WalkParticipantsTable.userId eq EntityID(viewerId, Users))
+                (WalkParticipantsTable.routeId eq EntityID(route.id, RoutesTable)) and
+                    (WalkParticipantsTable.userId eq viewerEntity)
             }
             .any()
-        if (participant) route else null
+        if (participant && route.visibility != "ONLY_ME") return true
+        val friend = FriendshipsTable.selectAll()
+            .where {
+                (FriendshipsTable.status eq "ACCEPTED") and
+                    (((FriendshipsTable.requesterId eq viewerEntity) and
+                        (FriendshipsTable.addresseeId eq EntityID(route.creatorId, Users))) or
+                        ((FriendshipsTable.requesterId eq EntityID(route.creatorId, Users)) and
+                            (FriendshipsTable.addresseeId eq viewerEntity)))
+            }
+            .any()
+        val follows = UserFollowsTable.selectAll()
+            .where {
+                (UserFollowsTable.followerId eq viewerId) and
+                    (UserFollowsTable.followeeId eq route.creatorId)
+            }
+            .any()
+        return when (route.visibility) {
+            "PUBLIC" -> true
+            "FRIENDS" -> friend
+            "FOLLOWERS" -> follows
+            "CLOSE" -> friend || follows
+            "UNLISTED" -> participant
+            else -> false
+        }
     }
 
     override suspend fun list(filter: RouteFilter): List<RouteRecord> = transaction {
@@ -153,6 +184,9 @@ class ExposedRouteRepository : RouteRepository {
             .where(activePredicate(filter))
             .orderBy(RoutesTable.startsAt to SortOrder.ASC_NULLS_LAST, RoutesTable.id to SortOrder.ASC)
             .map { it.toRouteRecord() }
+        filter.viewerId?.let { viewer ->
+            records = records.filter { canViewRoute(it, viewer) }
+        }
 
         filter.query?.let { query ->
             records = records.filter { route ->
@@ -302,17 +336,6 @@ class ExposedRouteRepository : RouteRepository {
                 predicate = predicate and
                     (RoutesTable.creatorId notInList blockedCreators.map { EntityID(it, Users) })
             }
-            val participantRouteIds = WalkParticipantsTable
-                .select(WalkParticipantsTable.routeId)
-                .where { WalkParticipantsTable.userId eq EntityID(viewer, Users) }
-                .map { it[WalkParticipantsTable.routeId].value }
-            var visible: Op<Boolean> = (RoutesTable.visibility eq "PUBLIC") or
-                (RoutesTable.creatorId eq EntityID(viewer, Users))
-            if (participantRouteIds.isNotEmpty()) {
-                visible = visible or
-                    (RoutesTable.id inList participantRouteIds.map { EntityID(it, RoutesTable) })
-            }
-            predicate = predicate and visible
         }
         filter.city?.let { predicate = predicate and (RoutesTable.city eq it) }
         filter.type?.let { predicate = predicate and (RoutesTable.type eq it) }

@@ -96,7 +96,7 @@ object RouteValidation {
     const val DEFAULT_VISIBILITY = "PUBLIC"
     const val MAX_QUERY_LENGTH = 100
     const val DEFAULT_NEAR_RADIUS_KM = 10.0
-    private val VISIBILITIES = setOf("PUBLIC", "UNLISTED")
+    private val VISIBILITIES = setOf("PUBLIC", "UNLISTED", "FRIENDS", "FOLLOWERS", "CLOSE", "ONLY_ME")
 
     private val KINDS = setOf("start", "mid", "finish")
 
