@@ -8,6 +8,8 @@ import com.walkingtogether.features.profile.ProfileRepository
 import com.walkingtogether.features.profile.StoredProfile
 import com.walkingtogether.features.profile.Zodiac
 import com.walkingtogether.features.push.ChatPushNotifier
+import com.walkingtogether.features.social.Audience
+import com.walkingtogether.features.social.SocialService
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -23,6 +25,7 @@ class FriendService(
     private val clock: Clock = Clock.systemUTC(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val chatPushNotifier: ChatPushNotifier? = null,
+    private val socialService: SocialService = SocialService(),
 ) {
     suspend fun overview(userId: Long): FriendsOverviewResponse = withContext(ioDispatcher) {
         repository.overview(userId)
@@ -91,17 +94,24 @@ class FriendService(
 
     suspend fun publicProfile(viewerId: Long, targetId: Long): PublicProfileResponse =
         withContext(ioDispatcher) {
-            if (viewerId != targetId && !repository.areFriends(viewerId, targetId)) {
-                throw NotFoundException("Профиль не найден")
-            }
             val profile = profileRepository.getProfile(targetId)
                 ?: throw NotFoundException("Профиль не найден")
-            profile.toPublicProfile()
+            val isSelf = viewerId == targetId
+            val isFriend = isSelf || repository.areFriends(viewerId, targetId)
+            val viewerFollows = socialService.isFollowing(viewerId, targetId)
+            val privacy = socialService.privacy(targetId)
+            val (followers, following) = socialService.countsFor(targetId)
+            profile.toPublicProfile(privacy, isSelf, isFriend, viewerFollows, followers, following)
         }
 
     suspend fun canViewAvatar(viewerId: Long, targetId: Long): Boolean =
         withContext(ioDispatcher) {
-            viewerId == targetId || repository.hasRelationship(viewerId, targetId)
+            val privacy = socialService.privacy(targetId)
+            Audience.allows(
+                privacy.avatar, viewerId == targetId,
+                repository.areFriends(viewerId, targetId),
+                socialService.isFollowing(viewerId, targetId),
+            )
         }
 
     suspend fun areFriends(a: Long, b: Long): Boolean =
@@ -112,7 +122,14 @@ class FriendService(
     private suspend fun usernameOf(userId: Long): String? =
         profileRepository.getProfile(userId)?.username
 
-    private fun StoredProfile.toPublicProfile(): PublicProfileResponse {
+    private fun StoredProfile.toPublicProfile(
+        privacy: com.walkingtogether.features.social.PrivacySettingsDto,
+        isSelf: Boolean,
+        isFriend: Boolean,
+        viewerFollows: Boolean,
+        followersCount: Int,
+        followingCount: Int,
+    ): PublicProfileResponse {
         val day = birthDay
         val month = birthMonth
         val year = birthYear
@@ -127,15 +144,19 @@ class FriendService(
         return PublicProfileResponse(
             id = id,
             username = username,
-            bio = bio,
-            gender = gender,
-            age = age,
-            zodiac = if (month != null && day != null) {
+            bio = if (Audience.allows(privacy.bio, isSelf, isFriend, viewerFollows)) bio else null,
+            gender = if (Audience.allows(privacy.gender, isSelf, isFriend, viewerFollows)) gender else null,
+            age = if (Audience.allows(privacy.age, isSelf, isFriend, viewerFollows)) age else null,
+            zodiac = if (Audience.allows(privacy.zodiac, isSelf, isFriend, viewerFollows) && month != null && day != null) {
                 Zodiac.sign(month, day)
             } else null,
-            interests = interests,
-            avatarUpdatedAt = avatarUpdatedAt?.toString(),
-            status = status,
+            interests = if (Audience.allows(privacy.interests, isSelf, isFriend, viewerFollows)) interests else emptyList(),
+            avatarUpdatedAt = if (Audience.allows(privacy.avatar, isSelf, isFriend, viewerFollows)) avatarUpdatedAt?.toString() else null,
+            status = if (Audience.allows(privacy.status, isSelf, isFriend, viewerFollows)) status else "HIDDEN",
+            isFriend = isSelf || isFriend,
+            isFollowing = viewerFollows,
+            followersCount = if (Audience.allows(privacy.followersList, isSelf, isFriend, viewerFollows)) followersCount else null,
+            followingCount = if (Audience.allows(privacy.followingList, isSelf, isFriend, viewerFollows)) followingCount else null,
         )
     }
 }

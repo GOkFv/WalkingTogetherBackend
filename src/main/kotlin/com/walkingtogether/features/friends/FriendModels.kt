@@ -43,4 +43,8 @@ data class PublicProfileResponse(
     val interests: List<String> = emptyList(),
     val avatarUpdatedAt: String? = null,
     val status: String = "HIDDEN",
+    val isFriend: Boolean = false,
+    val isFollowing: Boolean = false,
+    val followersCount: Int? = null,
+    val followingCount: Int? = null,
 )

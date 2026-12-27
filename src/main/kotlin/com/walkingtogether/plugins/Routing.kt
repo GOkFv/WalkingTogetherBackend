@@ -44,6 +44,8 @@ import com.walkingtogether.features.friends.FriendService
 import com.walkingtogether.features.friends.friendRoutes
 import com.walkingtogether.features.messages.DirectMessageService
 import com.walkingtogether.features.messages.directMessageRoutes
+import com.walkingtogether.features.social.SocialService
+import com.walkingtogether.features.social.socialRoutes
 import com.walkingtogether.features.safety.SafetyService
 import com.walkingtogether.features.safety.safetyRoutes
 import com.walkingtogether.features.safety.adminSafetyRoutes
@@ -73,6 +75,7 @@ fun Application.configureRouting(
     liveLocationService: RouteLiveLocationService = RouteLiveLocationService(),
     friendService: FriendService? = null,
     directMessageService: DirectMessageService = DirectMessageService(),
+    socialService: SocialService = SocialService(),
     walkService: WalkService = WalkService(ExposedWalkRepository()),
     participantService: ParticipantService = ParticipantService(ExposedParticipantRepository()),
     inviteService: InviteService = InviteService(ExposedRouteRepository(), ExposedInviteRepository()),
@@ -126,6 +129,7 @@ fun Application.configureRouting(
                 routeRoutes(routeService, footRouteService, liveLocationService)
                 friendRoutes(actualFriendService, profileService, inviteService, chatPushNotifier)
                 directMessageRoutes(directMessageService, profileService, chatPushNotifier)
+                socialRoutes(socialService)
                 routeFeedbackRoutes(routeFeedbackService)
                 walkRoutes(walkService)
                 participantRoutes(participantService, chatPushNotifier)
