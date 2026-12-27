@@ -46,6 +46,7 @@ class PostgresIntegrationTest {
                         "route_live_locations",
                         "direct_messages",
                         "user_follows", "user_privacy_settings",
+                        "route_likes", "route_comments", "route_difficulties",
                     )
                     assertTrue(
                         tables.containsAll(required),
@@ -56,7 +57,7 @@ class PostgresIntegrationTest {
                     "SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank DESC LIMIT 1"
                 ).use { rs ->
                     assertTrue(rs.next())
-                    assertEquals("24", rs.getString(1))
+                    assertEquals("25", rs.getString(1))
                 }
                 st.executeQuery(
                     "SELECT count(*) FROM flyway_schema_history WHERE success = false"
