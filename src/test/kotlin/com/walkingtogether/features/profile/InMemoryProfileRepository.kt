@@ -5,6 +5,11 @@ import java.time.ZoneOffset
 
 /** In-memory profile store for API/service tests; mirrors the Exposed repository's semantics. */
 class InMemoryProfileRepository : ProfileRepository {
+    override suspend fun updateRegion(userId: Long, regionId: String): Boolean {
+        val current = profiles[userId] ?: return false
+        profiles[userId] = current.copy(regionId = regionId)
+        return true
+    }
     private val profiles = linkedMapOf<Long, StoredProfile>()
     private val avatars = linkedMapOf<Long, StoredAvatar>()
     private val savedPlaces = linkedMapOf<Long, MutableList<String>>()

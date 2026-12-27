@@ -53,6 +53,8 @@ interface ProfileRepository {
 
     suspend fun updateStatus(userId: Long, status: String): Boolean
 
+    suspend fun updateRegion(userId: Long, regionId: String): Boolean
+
     suspend fun savedPlaceIds(userId: Long): List<String>
 
     suspend fun addSavedPlace(userId: Long, placeId: String): Boolean
@@ -61,6 +63,13 @@ interface ProfileRepository {
 }
 
 class ExposedProfileRepository : ProfileRepository {
+
+    override suspend fun updateRegion(userId: Long, regionId: String): Boolean = transaction {
+        Users.update({ Users.id eq userId }) {
+            it[Users.regionId] = regionId
+            it[Users.updatedAt] = OffsetDateTime.now(ZoneOffset.UTC)
+        } > 0
+    }
 
     override suspend fun getProfile(userId: Long): StoredProfile? = transaction {
         val row = Users.selectAll()
@@ -236,5 +245,6 @@ class ExposedProfileRepository : ProfileRepository {
         avatarUpdatedAt = avatarUpdatedAt,
         status = this[Users.availabilityStatus],
         friendCode = this[Users.friendCode],
+        regionId = this[Users.regionId],
     )
 }

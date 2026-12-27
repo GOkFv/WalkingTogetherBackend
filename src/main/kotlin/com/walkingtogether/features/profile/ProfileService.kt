@@ -57,6 +57,17 @@ class ProfileService(
             profile.toResponse(LocalDate.now(clock))
         }
 
+    suspend fun updateRegion(userId: Long, regionId: String): ProfileResponse =
+        withContext(ioDispatcher) {
+            val clean = regionId.trim().uppercase()
+            if (!Regex("^[A-Z0-9_]{2,24}$").matches(clean)) {
+                throw ValidationException("regionId contains unsupported characters")
+            }
+            if (!repository.updateRegion(userId, clean)) throw NotFoundException("Profile not found")
+            val profile = repository.getProfile(userId) ?: throw NotFoundException("Profile not found")
+            profile.toResponse(LocalDate.now(clock))
+        }
+
     suspend fun savedPlaceIds(userId: Long): SavedPlacesResponse = withContext(ioDispatcher) {
         if (repository.getProfile(userId) == null) throw NotFoundException("Profile not found")
         SavedPlacesResponse(repository.savedPlaceIds(userId))
@@ -136,6 +147,7 @@ class ProfileService(
             avatarUpdatedAt = avatarUpdatedAt?.toString(),
             status = status,
             friendCode = friendCode,
+            regionId = regionId,
         )
     }
 

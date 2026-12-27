@@ -30,6 +30,9 @@ data class DeleteAccountRequest(val password: String)
 data class UpdateStatusRequest(val status: String)
 
 @Serializable
+data class UpdateRegionRequest(val regionId: String = "")
+
+@Serializable
 data class SavedPlacesResponse(val placeIds: List<String>)
 
 /**
@@ -56,6 +59,7 @@ data class ProfileResponse(
     val avatarUpdatedAt: String? = null,
     val status: String = "HIDDEN",
     val friendCode: String = "",
+    val regionId: String? = null,
 )
 
 /** Internal persistence record; never returned to clients directly. */
@@ -73,6 +77,7 @@ data class StoredProfile(
     val avatarUpdatedAt: OffsetDateTime? = null,
     val status: String = "HIDDEN",
     val friendCode: String = "",
+    val regionId: String? = null,
 )
 
 data class StoredAvatar(

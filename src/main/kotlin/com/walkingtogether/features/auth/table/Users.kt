@@ -21,6 +21,7 @@ object Users : LongIdTable("users", "id") {
     val availabilityStatus = varchar("availability_status", 16).default("HIDDEN")
     val tokenVersion = integer("token_version").default(0)
     val friendCode = varchar("friend_code", 16).uniqueIndex()
+    val regionId = varchar("region_id", 24).nullable()
     val createdAt = timestampWithTimeZone("created_at")
         .clientDefault { OffsetDateTime.now(ZoneOffset.UTC) }
     val updatedAt = timestampWithTimeZone("updated_at")

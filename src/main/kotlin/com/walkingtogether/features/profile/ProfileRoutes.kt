@@ -47,6 +47,11 @@ fun Route.profileRoutes(
             call.respond(profileService.updateStatus(call.requireUserId(), request))
         }
 
+        put("/region") {
+            val request = call.receiveJson<UpdateRegionRequest>()
+            call.respond(profileService.updateRegion(call.requireUserId(), request.regionId))
+        }
+
         route("/saved-places") {
             get {
                 call.respond(profileService.savedPlaceIds(call.requireUserId()))
