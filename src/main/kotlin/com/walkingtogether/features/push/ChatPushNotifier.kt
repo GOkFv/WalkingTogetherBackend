@@ -223,6 +223,34 @@ class ChatPushNotifier(
         }
     }
 
+    fun dispatchDirectMessage(
+        targetUserId: Long,
+        senderId: Long,
+        actorName: String?,
+        text: String,
+    ): Job {
+        if (!pushSender.enabled) return Job()
+        return scope.launch {
+            try {
+                val tokens = repository.tokensForUsers(setOf(targetUserId))
+                    .filter { it.platform.equals(PUSH_PLATFORM, ignoreCase = true) }
+                if (tokens.isEmpty()) return@launch
+                val title = PushText.title("Новое сообщение")
+                val preview = PushText.body("${actorName?.trim()?.takeIf { it.isNotEmpty() } ?: "Друг"}: ${text.trim().take(180)}")
+                val name = URLEncoder.encode(actorName?.trim().orEmpty(), StandardCharsets.UTF_8.name())
+                val clickAction = "walktogether://messages/$senderId?name=$name"
+                coroutineScope {
+                    tokens.map { record -> async { deliver(record, title, preview, clickAction) } }
+                        .awaitAll()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log.warn("Direct message push to {} failed", targetUserId, e)
+            }
+        }
+    }
+
     private suspend fun notifyFriendEvent(targetUserId: Long, titleText: String, bodyText: String) {
         if (!pushSender.enabled) return
         val tokens = repository.tokensForUsers(setOf(targetUserId))

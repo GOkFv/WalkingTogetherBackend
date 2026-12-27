@@ -125,7 +125,7 @@ fun Application.configureRouting(
             authenticate("auth-jwt") {
                 routeRoutes(routeService, footRouteService, liveLocationService)
                 friendRoutes(actualFriendService, profileService, inviteService, chatPushNotifier)
-                directMessageRoutes(directMessageService)
+                directMessageRoutes(directMessageService, profileService, chatPushNotifier)
                 routeFeedbackRoutes(routeFeedbackService)
                 walkRoutes(walkService)
                 participantRoutes(participantService, chatPushNotifier)

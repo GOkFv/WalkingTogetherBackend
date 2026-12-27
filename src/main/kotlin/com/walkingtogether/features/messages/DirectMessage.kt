@@ -9,6 +9,8 @@ import com.walkingtogether.core.http.requireUserId
 import com.walkingtogether.features.auth.table.Users
 import com.walkingtogether.features.friends.ExposedFriendRepository
 import com.walkingtogether.features.friends.FriendRepository
+import com.walkingtogether.features.profile.ProfileService
+import com.walkingtogether.features.push.ChatPushNotifier
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.call
 import io.ktor.server.response.respond
@@ -26,6 +28,8 @@ import org.jetbrains.exposed.sql.ReferenceOption
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.insertAndGetId
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNull
+import org.jetbrains.exposed.sql.update
 import org.jetbrains.exposed.sql.javatime.timestampWithTimeZone
 import org.jetbrains.exposed.sql.or
 import org.jetbrains.exposed.sql.selectAll
@@ -48,6 +52,9 @@ data class DirectMessageDto(
 @Serializable
 data class DirectMessagesResponse(val items: List<DirectMessageDto> = emptyList())
 
+@Serializable
+data class MarkDirectMessagesReadResponse(val marked: Int)
+
 object DirectMessagesTable : LongIdTable("direct_messages", "id") {
     val senderId = reference("sender_id", Users, onDelete = ReferenceOption.CASCADE)
     val recipientId = reference("recipient_id", Users, onDelete = ReferenceOption.CASCADE)
@@ -59,6 +66,7 @@ object DirectMessagesTable : LongIdTable("direct_messages", "id") {
 interface DirectMessageRepository {
     suspend fun list(userId: Long, otherUserId: Long, afterId: Long?): List<DirectMessageDto>
     suspend fun create(senderId: Long, recipientId: Long, text: String): DirectMessageDto
+    suspend fun markRead(userId: Long, otherUserId: Long, now: OffsetDateTime): Int
 }
 
 class ExposedDirectMessageRepository : DirectMessageRepository {
@@ -91,6 +99,17 @@ class ExposedDirectMessageRepository : DirectMessageRepository {
             }.value.let { id ->
                 DirectMessagesTable.selectAll().where { DirectMessagesTable.id eq id }
                     .single().toDto()
+            }
+        }
+
+    override suspend fun markRead(userId: Long, otherUserId: Long, now: OffsetDateTime): Int =
+        transaction {
+            DirectMessagesTable.update({
+                (DirectMessagesTable.senderId eq EntityID(otherUserId, Users)) and
+                    (DirectMessagesTable.recipientId eq EntityID(userId, Users)) and
+                    DirectMessagesTable.readAt.isNull()
+            }) {
+                it[readAt] = now
             }
         }
 
@@ -129,6 +148,14 @@ class DirectMessageService(
             repository.create(userId, otherUserId, text)
         }
 
+    suspend fun markRead(userId: Long, otherUserId: Long): MarkDirectMessagesReadResponse =
+        withContext(ioDispatcher) {
+            requireFriend(userId, otherUserId)
+            MarkDirectMessagesReadResponse(
+                repository.markRead(userId, otherUserId, OffsetDateTime.now(ZoneOffset.UTC))
+            )
+        }
+
     private suspend fun requireFriend(userId: Long, otherUserId: Long) {
         if (userId == otherUserId || otherUserId <= 0L) throw NotFoundException("Пользователь не найден")
         if (!friendRepository.areFriends(userId, otherUserId)) {
@@ -141,7 +168,11 @@ class DirectMessageService(
     }
 }
 
-fun Route.directMessageRoutes(service: DirectMessageService = DirectMessageService()) {
+fun Route.directMessageRoutes(
+    service: DirectMessageService = DirectMessageService(),
+    profileService: ProfileService,
+    chatPushNotifier: ChatPushNotifier? = null,
+) {
     route("/direct-messages/{id}") {
         get {
             val otherId = call.requirePathId()
@@ -149,9 +180,16 @@ fun Route.directMessageRoutes(service: DirectMessageService = DirectMessageServi
             call.respond(service.list(call.requireUserId(), otherId, afterId))
         }
         post {
+            val userId = call.requireUserId()
             val otherId = call.requirePathId()
             val request = call.receiveJson<SendDirectMessageRequest>()
-            call.respond(HttpStatusCode.Created, service.send(call.requireUserId(), otherId, request.text))
+            val message = service.send(userId, otherId, request.text)
+            val actorName = runCatching { profileService.getProfile(userId).username }.getOrNull()
+            chatPushNotifier?.dispatchDirectMessage(otherId, userId, actorName, message.text)
+            call.respond(HttpStatusCode.Created, message)
+        }
+        post("/read") {
+            call.respond(service.markRead(call.requireUserId(), call.requirePathId()))
         }
     }
 }

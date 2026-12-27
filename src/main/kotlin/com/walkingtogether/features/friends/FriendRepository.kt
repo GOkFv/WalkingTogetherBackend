@@ -1,6 +1,7 @@
 package com.walkingtogether.features.friends
 
 import com.walkingtogether.features.auth.table.Users
+import com.walkingtogether.features.messages.DirectMessagesTable
 import com.walkingtogether.features.profile.UserAvatarsTable
 import com.walkingtogether.features.safety.UserBlocksTable
 import org.jetbrains.exposed.dao.id.EntityID
@@ -10,6 +11,7 @@ import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.deleteWhere
 import org.jetbrains.exposed.sql.insertAndGetId
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNull
 import org.jetbrains.exposed.sql.or
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.transaction
@@ -159,6 +161,14 @@ class ExposedFriendRepository : FriendRepository {
                 listOf(row[UserBlocksTable.blockerId], row[UserBlocksTable.blockedId])
             }
             .toSet()
+        val unreadCounts = DirectMessagesTable.select(DirectMessagesTable.senderId)
+            .where {
+                (DirectMessagesTable.recipientId eq EntityID(userId, Users)) and
+                    DirectMessagesTable.readAt.isNull()
+            }
+            .map { it[DirectMessagesTable.senderId].value }
+            .groupingBy { it }
+            .eachCount()
 
         val friends = ArrayList<FriendDto>()
         val incoming = ArrayList<FriendRequestDto>()
@@ -173,7 +183,12 @@ class ExposedFriendRepository : FriendRepository {
             val name = names[otherId] ?: "Пользователь #$otherId"
             val avatar = avatars[otherId]
             if (row[FriendshipsTable.status] == "ACCEPTED") {
-                friends += FriendDto(id = otherId, username = name, avatarUpdatedAt = avatar)
+                friends += FriendDto(
+                    id = otherId,
+                    username = name,
+                    avatarUpdatedAt = avatar,
+                    unreadCount = unreadCounts[otherId] ?: 0,
+                )
             } else if (row[FriendshipsTable.addresseeId].value == userId) {
                 incoming += FriendRequestDto(
                     id = row[FriendshipsTable.id].value,

@@ -10,6 +10,7 @@ data class FriendDto(
     val id: Long,
     val username: String,
     val avatarUpdatedAt: String? = null,
+    val unreadCount: Int = 0,
 )
 
 @Serializable
