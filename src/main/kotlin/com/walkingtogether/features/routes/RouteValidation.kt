@@ -32,6 +32,7 @@ data class NewRoute(
     val title: String,
     val description: String?,
     val city: String?,
+    val regionId: String? = null,
     val type: String,
     val difficulty: String,
     val startsAt: OffsetDateTime?,
@@ -99,6 +100,14 @@ object RouteValidation {
 
     private val KINDS = setOf("start", "mid", "finish")
 
+    fun normalizeRegionId(raw: String?): String? {
+        val value = raw?.trim()?.uppercase()?.takeIf { it.isNotEmpty() } ?: return null
+        if (!Regex("^[A-Z0-9_]{2,24}$").matches(value)) {
+            throw ValidationException("regionId contains unsupported characters")
+        }
+        return value
+    }
+
     fun validateCreate(request: CreateRouteRequest): NewRoute = NewRoute(
         clientId = InputValidation.clientId(request.clientId),
         title = InputValidation.title(request.title),
@@ -108,6 +117,7 @@ object RouteValidation {
             InputValidation.MAX_DESCRIPTION_LENGTH,
         ),
         city = InputValidation.optionalText(request.city, "city", InputValidation.MAX_CITY_LENGTH),
+        regionId = normalizeRegionId(request.regionId),
         type = request.type?.let { normalizeType(it) } ?: DEFAULT_TYPE,
         difficulty = request.difficulty?.let { normalizeDifficulty(it) } ?: DEFAULT_DIFFICULTY,
         startsAt = request.startsAt?.let { InputValidation.dateTime(it, "startsAt") },

@@ -56,6 +56,7 @@ data class RouteRecord(
     val updatedAt: OffsetDateTime,
     val version: Int,
     val points: List<RoutePointRecord> = emptyList(),
+    val regionId: String? = null,
 )
 
 /**
@@ -98,6 +99,7 @@ class ExposedRouteRepository : RouteRepository {
                 it[RoutesTable.title] = route.title
                 it[RoutesTable.description] = route.description
                 it[RoutesTable.city] = route.city
+                it[RoutesTable.regionId] = route.regionId
                 it[RoutesTable.type] = route.type
                 it[RoutesTable.difficulty] = route.difficulty
                 it[RoutesTable.startsAt] = route.startsAt
@@ -201,6 +203,7 @@ class ExposedRouteRepository : RouteRepository {
             it[RoutesTable.title] = route.title
             it[RoutesTable.description] = route.description
             it[RoutesTable.city] = route.city
+            it[RoutesTable.regionId] = route.regionId
             it[RoutesTable.type] = route.type
             it[RoutesTable.difficulty] = route.difficulty
             it[RoutesTable.startsAt] = route.startsAt
@@ -336,6 +339,7 @@ class ExposedRouteRepository : RouteRepository {
         createdAt = this[RoutesTable.createdAt],
         updatedAt = this[RoutesTable.updatedAt],
         version = this[RoutesTable.version],
+        regionId = this[RoutesTable.regionId],
     )
 
     private fun ResultRow.toPointRecord(): RoutePointRecord = RoutePointRecord(

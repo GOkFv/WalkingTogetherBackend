@@ -15,6 +15,7 @@ object RoutesTable : LongIdTable("routes", "id") {
     val title = varchar("title", 120)
     val description = text("description").nullable()
     val city = varchar("city", 120).nullable()
+    val regionId = varchar("region_id", 24).nullable()
     val type = varchar("type", 32).default("walking")
     val difficulty = varchar("difficulty", 16).default("easy")
     val startsAt = timestampWithTimeZone("starts_at").nullable()
