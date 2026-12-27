@@ -47,6 +47,7 @@ import com.walkingtogether.features.messages.directMessageRoutes
 import com.walkingtogether.features.social.SocialService
 import com.walkingtogether.features.social.socialRoutes
 import com.walkingtogether.features.routes.routeSocialRoutes
+import com.walkingtogether.features.routes.communityRouteRoutes
 import com.walkingtogether.features.safety.SafetyService
 import com.walkingtogether.features.safety.safetyRoutes
 import com.walkingtogether.features.safety.adminSafetyRoutes
@@ -129,6 +130,7 @@ fun Application.configureRouting(
             authenticate("auth-jwt") {
                 routeRoutes(routeService, footRouteService, liveLocationService)
                 routeSocialRoutes()
+                communityRouteRoutes()
                 friendRoutes(actualFriendService, profileService, inviteService, chatPushNotifier)
                 directMessageRoutes(directMessageService, profileService, chatPushNotifier)
                 socialRoutes(socialService)
