@@ -102,7 +102,7 @@ object RouteValidation {
 
     fun normalizeRegionId(raw: String?): String? {
         val value = raw?.trim()?.uppercase()?.takeIf { it.isNotEmpty() } ?: return null
-        if (!Regex("^[A-Z0-9_]{2,24}$").matches(value)) {
+        if (!Regex("^[A-Z0-9_-]{2,24}$").matches(value)) {
             throw ValidationException("regionId contains unsupported characters")
         }
         return value

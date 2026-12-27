@@ -5,6 +5,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.call
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytes
+import io.ktor.server.response.respondText
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.route
@@ -13,7 +14,17 @@ import io.ktor.server.routing.route
 fun Route.placesRoutes() {
     route("/places") {
         get("/feed") {
-            call.respond(PlacesContent.feed)
+            val region = call.request.queryParameters["region"]
+            val feed = PlacesContent.feedFor(region)
+            if (feed == null) {
+                call.respondText(
+                    """{"error":"places_not_available","message":"В вашем регионе пока нет мест. Материалы уже готовятся."}""",
+                    ContentType.Application.Json,
+                    HttpStatusCode.NotFound,
+                )
+            } else {
+                call.respond(feed)
+            }
         }
     }
 }

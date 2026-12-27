@@ -78,6 +78,24 @@ object PlacesContent {
         }
     }
 
+    private val regionFeeds = mutableMapOf<String, PlacesFeedResponse?>()
+
+    /** Regional editorial feeds. Existing SPb feed is the default; unknown regions are empty. */
+    fun feedFor(regionId: String?): PlacesFeedResponse? {
+        val key = (regionId?.trim()?.uppercase()?.takeIf { it.isNotEmpty() } ?: "SPB_LO")
+        if (key == "SPB_LO") return feed
+        if (!Regex("^[A-Z0-9_-]{2,24}$").matches(key)) return null
+        val resourceKey = key.lowercase()
+        synchronized(regionFeeds) {
+            if (regionFeeds.containsKey(resourceKey)) return regionFeeds[resourceKey]
+            val loaded = PlacesContent::class.java.classLoader
+                .getResourceAsStream("places/feeds/$resourceKey.json")
+                ?.use { json.decodeFromString<PlacesFeedResponse>(it.readBytes().decodeToString()) }
+            regionFeeds[resourceKey] = loaded
+            return loaded
+        }
+    }
+
     /** Returns JPEG bytes for a whitelisted resource name, or null for anything else. */
     fun placeImage(name: String): ByteArray? {
         if (!imageName.matches(name)) return null

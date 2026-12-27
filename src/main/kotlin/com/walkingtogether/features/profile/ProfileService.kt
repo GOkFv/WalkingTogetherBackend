@@ -60,7 +60,7 @@ class ProfileService(
     suspend fun updateRegion(userId: Long, regionId: String): ProfileResponse =
         withContext(ioDispatcher) {
             val clean = regionId.trim().uppercase()
-            if (!Regex("^[A-Z0-9_]{2,24}$").matches(clean)) {
+            if (!Regex("^[A-Z0-9_-]{2,24}$").matches(clean)) {
                 throw ValidationException("regionId contains unsupported characters")
             }
             if (!repository.updateRegion(userId, clean)) throw NotFoundException("Profile not found")
