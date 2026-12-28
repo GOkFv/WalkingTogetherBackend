@@ -185,6 +185,19 @@ class MediaApiTest {
         }
 
     @Test
+    fun `photo larger than 64 KB passes the multipart parser`() = testApplication {
+        installApp()
+        val bytes = ByteArray(200_000) { (it % 251).toByte() }
+
+        val response = client.upload(aliceToken, uploadContent(fileBytes = bytes))
+
+        assertEquals(HttpStatusCode.Created, response.status, response.bodyAsText())
+        val json = jsonOf(response.bodyAsText())
+        assertEquals("PHOTO", json.text("kind"))
+        assertEquals(bytes.size.toLong(), json.number("sizeBytes"))
+    }
+
+    @Test
     fun `upload video with explicit kind route walk and coordinates persists metadata`() =
         testApplication {
             installApp()

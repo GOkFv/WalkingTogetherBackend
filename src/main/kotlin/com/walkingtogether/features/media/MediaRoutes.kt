@@ -39,7 +39,11 @@ fun Route.mediaRoutes(mediaService: MediaService) {
             val fields = mutableMapOf<String, String>()
             var staged: StagedUpload? = null
             try {
-                val multipart = call.receiveMultipart(formFieldLimit = MAX_FORM_FIELD_BYTES)
+                // Ktor 3 applies `formFieldLimit` to every multipart part, including
+                // the binary file part, so it must cover the largest allowed upload.
+                // Form values are still capped by MAX_FIELD_VALUE_LENGTH below and
+                // each file is streamed with its own per-kind limit in MediaService.
+                val multipart = call.receiveMultipart(formFieldLimit = MAX_MULTIPART_PART_BYTES)
                 while (true) {
                     val part = multipart.readPart() ?: break
                     try {
@@ -105,7 +109,8 @@ fun Route.mediaRoutes(mediaService: MediaService) {
 private const val FILE_FIELD = "file"
 private val ALLOWED_FIELDS = setOf("kind", "routeId", "walkId", "latitude", "longitude")
 private const val MAX_FIELD_VALUE_LENGTH = 1024
-private const val MAX_FORM_FIELD_BYTES = 64L * 1024
+private const val MAX_MULTIPART_PART_BYTES =
+    MediaLimits.DEFAULT_VIDEO_MAX_BYTES + 64L * 1024
 
 private suspend fun ApplicationCall.contentLength(): Long? {
     request.headers[HttpHeaders.ContentLength]?.trim()?.toLongOrNull()?.let { return it }
