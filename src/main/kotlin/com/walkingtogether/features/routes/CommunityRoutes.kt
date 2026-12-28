@@ -13,6 +13,8 @@ import com.walkingtogether.features.walks.ExposedWalkRepository
 import com.walkingtogether.features.walks.table.WalksTable
 import com.walkingtogether.features.social.UserFollowsTable
 import com.walkingtogether.features.routes.models.RouteSummaryDto
+import com.walkingtogether.features.routes.table.RoutePointsTable
+import com.walkingtogether.features.routes.table.RoutesTable
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.call
 import io.ktor.server.response.respond
@@ -25,9 +27,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import org.jetbrains.exposed.dao.id.EntityID
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
-import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNotNull
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNull
+import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.select
 import org.jetbrains.exposed.sql.selectAll
@@ -57,6 +59,17 @@ data class PublishWalkResponse(
 data class CommunityRoutesResponse(
     val items: List<RouteSummaryDto> = emptyList(),
     val total: Int = items.size,
+)
+
+private data class RouteGeometry(
+    val distanceKm: Double?,
+    val firstPoint: Pair<Double, Double>?,
+)
+
+private data class CatalogEntry(
+    val summary: RouteSummaryDto,
+    val createdAt: OffsetDateTime,
+    val nearDistanceKm: Double?,
 )
 
 /** One canonical route per walk; republishing the same walk edits/reuses it instead of copying. */
@@ -137,8 +150,42 @@ class CommunityRouteService(
         limit: Int,
         feed: String? = null,
         sort: String? = null,
+        difficulty: String? = null,
+        type: String? = null,
+        minKm: Double? = null,
+        maxKm: Double? = null,
+        tag: String? = null,
+        nearLat: Double? = null,
+        nearLng: Double? = null,
     ): CommunityRoutesResponse =
         withContext(ioDispatcher) {
+            val safeLimit = limit.coerceIn(1, 100)
+            val normalizedType = type?.trim()?.takeIf { it.isNotEmpty() }?.let(RouteValidation::normalizeType)
+            val normalizedDifficulty = difficulty?.trim()?.takeIf { it.isNotEmpty() }
+                ?.let(RouteValidation::normalizeDifficulty)
+            val normalizedTag = tag?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+            if ((nearLat == null) != (nearLng == null)) {
+                throw ValidationException("nearLat and nearLng must be provided together")
+            }
+            if (nearLat != null && (!nearLat.isFinite() || nearLat !in -90.0..90.0)) {
+                throw ValidationException("nearLat must be between -90 and 90")
+            }
+            if (nearLng != null && (!nearLng.isFinite() || nearLng !in -180.0..180.0)) {
+                throw ValidationException("nearLng must be between -180 and 180")
+            }
+            if (minKm != null && (!minKm.isFinite() || minKm < 0.0)) {
+                throw ValidationException("minKm must be greater than or equal to 0")
+            }
+            if (maxKm != null && (!maxKm.isFinite() || maxKm < 0.0)) {
+                throw ValidationException("maxKm must be greater than or equal to 0")
+            }
+            if (minKm != null && maxKm != null && minKm > maxKm) {
+                throw ValidationException("minKm must not be greater than maxKm")
+            }
+            val sortMode = sort?.trim()?.lowercase()
+            if (sortMode == "distance" && (nearLat == null || nearLng == null)) {
+                throw ValidationException("nearLat and nearLng are required for sort=distance")
+            }
             val routeIds = transaction {
                 WalksTable.select(WalksTable.routeId)
                     .where { WalksTable.routeId.isNotNull() and (WalksTable.status eq "FINISHED") }
@@ -153,14 +200,35 @@ class CommunityRouteService(
                         .toSet()
                 }
             } else null
-            val routes = routeRepository.list(
-                RouteFilter(limit = limit.coerceIn(1, 100), offset = 0, viewerId = viewerId)
-            ).filter {
+            // The repository applies pagination before the community-specific
+            // filters. Page through its full visible set so a rare community
+            // route is not lost just because dozens of editorial routes precede it.
+            val allRoutes = buildList {
+                var offset = 0
+                while (true) {
+                    val page = routeRepository.list(
+                        RouteFilter(limit = 100, offset = offset, viewerId = viewerId)
+                    )
+                    addAll(page)
+                    if (page.size < 100) break
+                    offset += page.size
+                }
+            }
+            val routes = allRoutes.filter {
                 it.id in routeIds &&
                     (regionId.isNullOrBlank() || it.regionId == regionId) &&
-                    (followedIds == null || it.creatorId in followedIds)
+                    (followedIds == null || it.creatorId in followedIds) &&
+                    (normalizedType == null || it.type.equals(normalizedType, ignoreCase = true)) &&
+                    (normalizedDifficulty == null || it.difficulty.equals(normalizedDifficulty, ignoreCase = true)) &&
+                    (normalizedTag == null || routeHasTag(it.interests, normalizedTag))
             }
-            val enriched = routes.map { route ->
+            val withGeometry = routes.map { route -> route to routeGeometry(route.id) }
+                .filter { (_, geometry) ->
+                    val distance = geometry.distanceKm
+                    (minKm == null || (distance != null && distance >= minKm)) &&
+                        (maxKm == null || (distance != null && distance <= maxKm))
+                }
+            val enriched = withGeometry.map { (route, geometry) ->
                 val likes = transaction {
                     RouteLikesTable.selectAll().where { RouteLikesTable.routeId eq route.id }.count().toInt()
                 }
@@ -172,18 +240,35 @@ class CommunityRouteService(
                 val completions = transaction {
                     RouteCompletionsTable.selectAll().where { RouteCompletionsTable.routeId eq route.id }.count().toInt()
                 }
-                route.toSummaryDto().copy(
-                    likeCount = likes,
-                    commentCount = comments,
-                    completionCount = completions,
-                ) to route.createdAt
+                val nearDistance = if (nearLat != null && nearLng != null && geometry.firstPoint != null) {
+                    haversineKm(nearLat, nearLng, geometry.firstPoint.first, geometry.firstPoint.second)
+                } else null
+                CatalogEntry(
+                    summary = route.toSummaryDto().copy(
+                        likeCount = likes,
+                        commentCount = comments,
+                        completionCount = completions,
+                        distanceKm = geometry.distanceKm,
+                    ),
+                    createdAt = route.createdAt,
+                    nearDistanceKm = nearDistance,
+                )
             }
-            val sorted = when (sort?.lowercase()) {
-                "new" -> enriched.sortedByDescending { it.second }
-                "popular" -> enriched.sortedByDescending { it.first.likeCount * 3 + it.first.completionCount * 2 + it.first.commentCount }
+            val sorted = when (sortMode) {
+                "new" -> enriched.sortedByDescending { it.createdAt }
+                "popular" -> enriched.sortedByDescending {
+                    it.summary.likeCount * 3 + it.summary.completionCount * 2 + it.summary.commentCount
+                }
+                "distance" -> enriched.sortedWith(
+                    compareBy<CatalogEntry> { it.nearDistanceKm ?: Double.MAX_VALUE }
+                        .thenByDescending { it.createdAt }
+                )
                 else -> enriched
             }
-            CommunityRoutesResponse(sorted.map { it.first }, sorted.size)
+            CommunityRoutesResponse(
+                items = sorted.map { it.summary }.take(safeLimit),
+                total = sorted.size,
+            )
         }
 }
 
@@ -196,7 +281,64 @@ fun Route.communityRouteRoutes(service: CommunityRouteService = CommunityRouteSe
         val region = call.request.queryParameters["region"]
         val feed = call.request.queryParameters["feed"]
         val sort = call.request.queryParameters["sort"]
+        val difficulty = call.request.queryParameters["difficulty"]
+        val type = call.request.queryParameters["type"]
+        val minKm = call.request.queryParameters["minKm"].doubleParam("minKm")
+        val maxKm = call.request.queryParameters["maxKm"].doubleParam("maxKm")
+        val tag = call.request.queryParameters["tag"]
+        val nearLat = call.request.queryParameters["nearLat"].doubleParam("nearLat")
+        val nearLng = call.request.queryParameters["nearLng"].doubleParam("nearLng")
         val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 50
-        call.respond(service.catalog(call.requireUserId(), region, limit, feed, sort))
+        call.respond(
+            service.catalog(
+                viewerId = call.requireUserId(),
+                regionId = region,
+                limit = limit,
+                feed = feed,
+                sort = sort,
+                difficulty = difficulty,
+                type = type,
+                minKm = minKm,
+                maxKm = maxKm,
+                tag = tag,
+                nearLat = nearLat,
+                nearLng = nearLng,
+            )
+        )
     }
+}
+
+private fun String?.doubleParam(name: String): Double? {
+    if (this.isNullOrBlank()) return null
+    return toDoubleOrNull() ?: throw ValidationException("$name must be a number")
+}
+
+private fun routeHasTag(interests: String?, tag: String): Boolean =
+    interests?.split('|', ',', ';')?.any { it.trim().equals(tag, ignoreCase = true) } == true
+
+private fun routeGeometry(routeId: Long): RouteGeometry {
+    val points = transaction {
+        RoutePointsTable.select(RoutePointsTable.latitude, RoutePointsTable.longitude)
+            .where { RoutePointsTable.routeId eq EntityID(routeId, RoutesTable) }
+            .orderBy(RoutePointsTable.seq to SortOrder.ASC)
+            .map { it[RoutePointsTable.latitude] to it[RoutePointsTable.longitude] }
+    }
+    val distance = when {
+        points.isEmpty() -> null
+        points.size == 1 -> 0.0
+        else -> points.zipWithNext().sumOf { (from, to) ->
+            haversineKm(from.first, from.second, to.first, to.second)
+        }
+    }
+    return RouteGeometry(distanceKm = distance, firstPoint = points.firstOrNull())
+}
+
+private fun haversineKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+    val radius = 6371.0
+    val dLat = Math.toRadians(lat2 - lat1)
+    val dLon = Math.toRadians(lon2 - lon1)
+    val a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) *
+        Math.sin(dLon / 2) * Math.sin(dLon / 2)
+    return radius * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
 }

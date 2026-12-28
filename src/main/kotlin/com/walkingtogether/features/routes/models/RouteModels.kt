@@ -135,6 +135,7 @@ data class RouteSummaryDto(
     val likeCount: Int = 0,
     val commentCount: Int = 0,
     val completionCount: Int = 0,
+    val distanceKm: Double? = null,
 )
 
 @Serializable
