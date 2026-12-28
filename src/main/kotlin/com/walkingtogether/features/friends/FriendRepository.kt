@@ -8,10 +8,14 @@ import org.jetbrains.exposed.dao.id.EntityID
 import org.jetbrains.exposed.dao.id.LongIdTable
 import org.jetbrains.exposed.sql.ReferenceOption
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.like
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.neq
+import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.deleteWhere
 import org.jetbrains.exposed.sql.insertAndGetId
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNull
+import org.jetbrains.exposed.sql.lowerCase
 import org.jetbrains.exposed.sql.or
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.transaction
@@ -49,6 +53,8 @@ interface FriendRepository {
     suspend fun areFriends(a: Long, b: Long): Boolean
     suspend fun hasRelationship(a: Long, b: Long): Boolean
     suspend fun isBlockedBetween(a: Long, b: Long): Boolean
+    suspend fun userExists(userId: Long): Boolean
+    suspend fun searchUsers(viewerId: Long, query: String, limit: Int): List<UserSearchResultDto>
 }
 
 class ExposedFriendRepository : FriendRepository {
@@ -245,6 +251,71 @@ class ExposedFriendRepository : FriendRepository {
             .any()
     }
 
+    override suspend fun userExists(userId: Long): Boolean = transaction {
+        Users.select(Users.id).where { Users.id eq userId }.limit(1).any()
+    }
+
+    override suspend fun searchUsers(
+        viewerId: Long,
+        query: String,
+        limit: Int,
+    ): List<UserSearchResultDto> = transaction {
+        val pattern = "%${escapeLike(query.lowercase())}%"
+        val candidates = Users.select(Users.id, Users.username)
+            .where {
+                (Users.id neq EntityID(viewerId, Users)) and
+                    (Users.username.lowerCase() like pattern)
+            }
+            .orderBy(Users.username to SortOrder.ASC)
+            .limit(limit * 3)
+            .toList()
+        if (candidates.isEmpty()) return@transaction emptyList()
+
+        val blocked = UserBlocksTable.selectAll()
+            .where {
+                (UserBlocksTable.blockerId eq viewerId) or (UserBlocksTable.blockedId eq viewerId)
+            }
+            .flatMap { row ->
+                listOf(row[UserBlocksTable.blockerId], row[UserBlocksTable.blockedId])
+            }
+            .toSet()
+        val relationships = FriendshipsTable.selectAll()
+            .where {
+                (FriendshipsTable.requesterId eq EntityID(viewerId, Users)) or
+                    (FriendshipsTable.addresseeId eq EntityID(viewerId, Users))
+            }
+            .associate { row ->
+                val otherId = if (row[FriendshipsTable.requesterId].value == viewerId) {
+                    row[FriendshipsTable.addresseeId].value
+                } else {
+                    row[FriendshipsTable.requesterId].value
+                }
+                otherId to row.toRecord()
+            }
+
+        val startsWith = query.lowercase()
+        candidates
+            .mapNotNull { row ->
+                val userId = row[Users.id].value
+                if (userId in blocked) return@mapNotNull null
+                val username = row[Users.username]
+                val (relation, requestId) = userSearchRelation(viewerId, relationships[userId])
+                UserSearchResultDto(
+                    id = userId,
+                    username = username,
+                    relation = relation,
+                    requestId = requestId,
+                )
+            }
+            .sortedWith(
+                compareBy<UserSearchResultDto>(
+                    { !it.username.lowercase().startsWith(startsWith) },
+                    { it.username.lowercase() },
+                ),
+            )
+            .take(limit)
+    }
+
     private fun org.jetbrains.exposed.sql.ResultRow.toRecord() = FriendshipRecord(
         id = this[FriendshipsTable.id].value,
         requesterId = this[FriendshipsTable.requesterId].value,
@@ -259,3 +330,15 @@ private fun friendshipPairFilter(a: Long, b: Long) =
         (FriendshipsTable.addresseeId eq EntityID(b, Users))) or
         ((FriendshipsTable.requesterId eq EntityID(b, Users)) and
             (FriendshipsTable.addresseeId eq EntityID(a, Users)))
+
+/** Escapes LIKE wildcards so a name with `%` or `_` is matched literally. */
+private fun escapeLike(raw: String): String = buildString(raw.length) {
+    for (ch in raw) {
+        when (ch) {
+            '\\' -> append("\\\\")
+            '%' -> append("\\%")
+            '_' -> append("\\_")
+            else -> append(ch)
+        }
+    }
+}

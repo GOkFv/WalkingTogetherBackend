@@ -31,9 +31,17 @@ fun Route.friendRoutes(
         get {
             call.respond(friendService.overview(call.requireUserId()))
         }
+        get("/search") {
+            val query = call.request.queryParameters["q"].orEmpty()
+            call.respond(friendService.searchUsers(call.requireUserId(), query))
+        }
         post("/requests") {
             val request = call.receiveJson<AddFriendRequest>()
             call.respond(friendService.sendRequest(call.requireUserId(), request.code))
+        }
+        post("/requests/by-user/{id}") {
+            val targetId = call.requirePathId()
+            call.respond(friendService.sendRequestToUser(call.requireUserId(), targetId))
         }
         post("/requests/{id}/accept") {
             val id = call.requirePathId()

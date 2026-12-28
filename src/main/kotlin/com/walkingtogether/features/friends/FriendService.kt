@@ -31,40 +31,67 @@ class FriendService(
         repository.overview(userId)
     }
 
+    suspend fun searchUsers(userId: Long, rawQuery: String): UserSearchResponse =
+        withContext(ioDispatcher) {
+            val query = UserSearchQuery.normalize(rawQuery)
+            if (!UserSearchQuery.isSearchable(query)) {
+                return@withContext UserSearchResponse(query = query)
+            }
+            UserSearchResponse(
+                query = query,
+                results = repository.searchUsers(userId, query, UserSearchQuery.LIMIT),
+            )
+        }
+
     suspend fun sendRequest(userId: Long, rawCode: String): FriendsOverviewResponse =
         withContext(ioDispatcher) {
             val code = FriendCode.normalize(rawCode)
             if (code.isEmpty()) throw ValidationException("Введите код дружбы")
             val targetId = repository.findUserIdByFriendCode(code)
                 ?: throw NotFoundException("Пользователь с таким кодом не найден")
-            if (targetId == userId) throw ValidationException("Нельзя добавить себя в друзья")
-            if (repository.isBlockedBetween(userId, targetId)) {
-                throw NotFoundException("Пользователь с таким кодом не найден")
-            }
-            val existing = repository.findRelationship(userId, targetId)
-            when {
-                existing == null -> {
-                    repository.createRequest(userId, targetId, now())
-                    chatPushNotifier?.dispatchFriendRequest(targetId, usernameOf(userId))
-                }
-                existing.status == "ACCEPTED" -> throw ConflictException(
-                    "Пользователь уже у вас в друзьях",
-                    "already_friends",
-                )
-                existing.requesterId == userId -> throw ConflictException(
-                    "Заявка уже отправлена",
-                    "friend_request_pending",
-                )
-                else -> {
-                    // The other user already sent us a request: this code entry accepts it.
-                    if (!repository.acceptRequest(existing.id, userId, now())) {
-                        throw NotFoundException("Заявка не найдена")
-                    }
-                    chatPushNotifier?.dispatchFriendAccepted(existing.requesterId, usernameOf(userId))
-                }
-            }
+            submitRequest(userId, targetId, "Пользователь с таким кодом не найден")
             repository.overview(userId)
         }
+
+    /** Sends a friend request to a user discovered through global search. */
+    suspend fun sendRequestToUser(userId: Long, targetId: Long): FriendsOverviewResponse =
+        withContext(ioDispatcher) {
+            if (userId == targetId) throw ValidationException("Нельзя добавить себя в друзья")
+            if (!repository.userExists(targetId) || repository.isBlockedBetween(userId, targetId)) {
+                throw NotFoundException("Пользователь не найден")
+            }
+            submitRequest(userId, targetId, "Пользователь не найден")
+            repository.overview(userId)
+        }
+
+    private suspend fun submitRequest(userId: Long, targetId: Long, missingMessage: String) {
+        if (targetId == userId) throw ValidationException("Нельзя добавить себя в друзья")
+        if (repository.isBlockedBetween(userId, targetId)) {
+            throw NotFoundException(missingMessage)
+        }
+        val existing = repository.findRelationship(userId, targetId)
+        when {
+            existing == null -> {
+                repository.createRequest(userId, targetId, now())
+                chatPushNotifier?.dispatchFriendRequest(targetId, usernameOf(userId))
+            }
+            existing.status == "ACCEPTED" -> throw ConflictException(
+                "Пользователь уже у вас в друзьях",
+                "already_friends",
+            )
+            existing.requesterId == userId -> throw ConflictException(
+                "Заявка уже отправлена",
+                "friend_request_pending",
+            )
+            else -> {
+                // The other user already sent us a request: adding them accepts it.
+                if (!repository.acceptRequest(existing.id, userId, now())) {
+                    throw NotFoundException("Заявка не найдена")
+                }
+                chatPushNotifier?.dispatchFriendAccepted(existing.requesterId, usernameOf(userId))
+            }
+        }
+    }
 
     suspend fun acceptRequest(userId: Long, requestId: Long): FriendsOverviewResponse =
         withContext(ioDispatcher) {

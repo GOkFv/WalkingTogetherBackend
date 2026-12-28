@@ -31,6 +31,48 @@ data class FriendsOverviewResponse(
     val totalFriends: Int = friends.size,
 )
 
+/** One global user-search hit. Only the public display name and relation are exposed. */
+@Serializable
+data class UserSearchResultDto(
+    val id: Long,
+    val username: String,
+    /** NONE, FRIEND, OUTGOING or INCOMING. */
+    val relation: String = "NONE",
+    /** Pending friend-request id, so the client can accept/cancel it. */
+    val requestId: Long? = null,
+)
+
+@Serializable
+data class UserSearchResponse(
+    val query: String,
+    val results: List<UserSearchResultDto> = emptyList(),
+)
+
+/** Normalizes a search query so blank/too-short input never hits the database. */
+object UserSearchQuery {
+    const val MIN_LENGTH = 2
+    const val MAX_LENGTH = 50
+    const val LIMIT = 20
+
+    fun normalize(raw: String): String =
+        raw.trim().replace(Regex("\\s+"), " ").take(MAX_LENGTH)
+
+    fun isSearchable(normalized: String): Boolean = normalized.length >= MIN_LENGTH
+}
+
+/**
+ * Maps the viewer's relationship to another user. Kept pure so it is unit-tested
+ * without a database; a self hit can never be produced by repository.searchUsers.
+ */
+fun userSearchRelation(viewerId: Long, record: FriendshipRecord?): Pair<String, Long?> {
+    if (record == null) return "NONE" to null
+    return when {
+        record.status == "ACCEPTED" -> "FRIEND" to null
+        record.requesterId == viewerId -> "OUTGOING" to record.id
+        else -> "INCOMING" to record.id
+    }
+}
+
 /** Public profile of an accepted friend (never email or exact birth date). */
 @Serializable
 data class PublicProfileResponse(
