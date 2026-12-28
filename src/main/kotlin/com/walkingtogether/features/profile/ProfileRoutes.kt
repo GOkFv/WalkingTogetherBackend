@@ -1,6 +1,7 @@
 package com.walkingtogether.features.profile
 
 import com.walkingtogether.core.http.receiveJson
+import com.walkingtogether.core.http.requirePathId
 import com.walkingtogether.core.http.requireUserId
 import com.walkingtogether.features.auth.AuthService
 import io.ktor.http.ContentType
@@ -63,6 +64,28 @@ fun Route.profileRoutes(
             delete("/{placeId}") {
                 val placeId = call.parameters["placeId"].orEmpty()
                 call.respond(profileService.removeSavedPlace(call.requireUserId(), placeId))
+            }
+        }
+
+        route("/saved-routes") {
+            get {
+                call.respond(profileService.savedRouteIds(call.requireUserId()))
+            }
+            put("/{routeId}") {
+                call.respond(
+                    profileService.addSavedRoute(
+                        call.requireUserId(),
+                        call.requirePathId("routeId")
+                    )
+                )
+            }
+            delete("/{routeId}") {
+                call.respond(
+                    profileService.removeSavedRoute(
+                        call.requireUserId(),
+                        call.requirePathId("routeId")
+                    )
+                )
             }
         }
 

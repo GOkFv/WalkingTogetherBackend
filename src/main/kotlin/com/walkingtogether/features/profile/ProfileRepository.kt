@@ -37,6 +37,13 @@ object UserSavedPlacesTable : Table("user_saved_places") {
     override val primaryKey = PrimaryKey(userId, placeId)
 }
 
+object UserSavedRoutesTable : Table("user_saved_routes") {
+    val userId = long("user_id")
+    val routeId = long("route_id")
+    val savedAt = timestampWithTimeZone("saved_at")
+    override val primaryKey = PrimaryKey(userId, routeId)
+}
+
 interface ProfileRepository {
     suspend fun getProfile(userId: Long): StoredProfile?
 
@@ -60,6 +67,12 @@ interface ProfileRepository {
     suspend fun addSavedPlace(userId: Long, placeId: String): Boolean
 
     suspend fun removeSavedPlace(userId: Long, placeId: String): Boolean
+
+    suspend fun savedRouteIds(userId: Long): List<Long>
+
+    suspend fun addSavedRoute(userId: Long, routeId: Long): Boolean
+
+    suspend fun removeSavedRoute(userId: Long, routeId: Long): Boolean
 }
 
 class ExposedProfileRepository : ProfileRepository {
@@ -212,6 +225,36 @@ class ExposedProfileRepository : ProfileRepository {
     override suspend fun removeSavedPlace(userId: Long, placeId: String): Boolean = transaction {
         UserSavedPlacesTable.deleteWhere {
             (UserSavedPlacesTable.userId eq userId) and (UserSavedPlacesTable.placeId eq placeId)
+        } > 0
+    }
+
+    override suspend fun savedRouteIds(userId: Long): List<Long> = transaction {
+        UserSavedRoutesTable.selectAll()
+            .where { UserSavedRoutesTable.userId eq userId }
+            .orderBy(
+                UserSavedRoutesTable.savedAt to SortOrder.DESC,
+                UserSavedRoutesTable.routeId to SortOrder.ASC
+            )
+            .map { it[UserSavedRoutesTable.routeId] }
+    }
+
+    override suspend fun addSavedRoute(userId: Long, routeId: Long): Boolean = transaction {
+        val exists = UserSavedRoutesTable.selectAll().where {
+            (UserSavedRoutesTable.userId eq userId) and (UserSavedRoutesTable.routeId eq routeId)
+        }.any()
+        if (!exists) {
+            UserSavedRoutesTable.insert {
+                it[UserSavedRoutesTable.userId] = userId
+                it[UserSavedRoutesTable.routeId] = routeId
+                it[UserSavedRoutesTable.savedAt] = OffsetDateTime.now(ZoneOffset.UTC)
+            }
+        }
+        true
+    }
+
+    override suspend fun removeSavedRoute(userId: Long, routeId: Long): Boolean = transaction {
+        UserSavedRoutesTable.deleteWhere {
+            (UserSavedRoutesTable.userId eq userId) and (UserSavedRoutesTable.routeId eq routeId)
         } > 0
     }
 

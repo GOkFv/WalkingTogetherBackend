@@ -3,6 +3,8 @@ package com.walkingtogether.features.profile
 import com.walkingtogether.core.http.NotFoundException
 import com.walkingtogether.core.http.ValidationException
 import com.walkingtogether.features.places.PlacesContent
+import com.walkingtogether.features.routes.ExposedRouteRepository
+import com.walkingtogether.features.routes.RouteRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -15,6 +17,7 @@ class ProfileService(
     private val repository: ProfileRepository,
     private val clock: Clock = Clock.systemUTC(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val routeRepository: RouteRepository = ExposedRouteRepository(),
 ) {
 
     suspend fun getProfile(userId: Long): ProfileResponse = withContext(ioDispatcher) {
@@ -87,6 +90,26 @@ class ProfileService(
             if (repository.getProfile(userId) == null) throw NotFoundException("Profile not found")
             repository.removeSavedPlace(userId, placeId)
             SavedPlacesResponse(repository.savedPlaceIds(userId))
+        }
+
+    suspend fun savedRouteIds(userId: Long): SavedRoutesResponse = withContext(ioDispatcher) {
+        if (repository.getProfile(userId) == null) throw NotFoundException("Profile not found")
+        SavedRoutesResponse(repository.savedRouteIds(userId))
+    }
+
+    suspend fun addSavedRoute(userId: Long, routeId: Long): SavedRoutesResponse =
+        withContext(ioDispatcher) {
+            if (repository.getProfile(userId) == null) throw NotFoundException("Profile not found")
+            routeRepository.findVisibleById(routeId, userId) ?: throw NotFoundException("Route not found")
+            repository.addSavedRoute(userId, routeId)
+            SavedRoutesResponse(repository.savedRouteIds(userId))
+        }
+
+    suspend fun removeSavedRoute(userId: Long, routeId: Long): SavedRoutesResponse =
+        withContext(ioDispatcher) {
+            if (repository.getProfile(userId) == null) throw NotFoundException("Profile not found")
+            repository.removeSavedRoute(userId, routeId)
+            SavedRoutesResponse(repository.savedRouteIds(userId))
         }
 
     private fun requireKnownPlace(placeId: String) {

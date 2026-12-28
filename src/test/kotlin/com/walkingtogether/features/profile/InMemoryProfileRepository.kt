@@ -13,6 +13,7 @@ class InMemoryProfileRepository : ProfileRepository {
     private val profiles = linkedMapOf<Long, StoredProfile>()
     private val avatars = linkedMapOf<Long, StoredAvatar>()
     private val savedPlaces = linkedMapOf<Long, MutableList<String>>()
+    private val savedRoutes = linkedMapOf<Long, MutableList<Long>>()
 
     fun seed(profile: StoredProfile) {
         profiles[profile.id] = profile
@@ -83,4 +84,16 @@ class InMemoryProfileRepository : ProfileRepository {
 
     override suspend fun removeSavedPlace(userId: Long, placeId: String): Boolean =
         savedPlaces[userId]?.remove(placeId) ?: false
+
+    override suspend fun savedRouteIds(userId: Long): List<Long> =
+        savedRoutes[userId]?.toList().orEmpty()
+
+    override suspend fun addSavedRoute(userId: Long, routeId: Long): Boolean {
+        val list = savedRoutes.getOrPut(userId) { mutableListOf() }
+        if (routeId !in list) list.add(0, routeId)
+        return true
+    }
+
+    override suspend fun removeSavedRoute(userId: Long, routeId: Long): Boolean =
+        savedRoutes[userId]?.remove(routeId) ?: false
 }

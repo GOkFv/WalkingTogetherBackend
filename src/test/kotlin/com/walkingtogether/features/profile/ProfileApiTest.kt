@@ -8,9 +8,11 @@ import com.walkingtogether.features.installDomainApp
 import com.walkingtogether.features.jsonOf
 import com.walkingtogether.features.number
 import com.walkingtogether.features.routes.InMemoryRouteRepository
+import com.walkingtogether.features.routes.NewRoute
 import com.walkingtogether.features.text
 import com.walkingtogether.features.walks.InMemoryWalkRepository
 import io.ktor.client.request.get
+import io.ktor.client.request.delete
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
@@ -39,6 +41,7 @@ class ProfileApiTest {
     private val jwtService = domainJwtService()
     private val token = jwtService.generateToken(1L)
     private val repo = InMemoryProfileRepository()
+    private val routeRepository = InMemoryRouteRepository()
 
     init {
         repo.seed(
@@ -75,7 +78,7 @@ class ProfileApiTest {
         jwtService,
         InMemoryRouteRepository(),
         InMemoryWalkRepository(),
-        profileService = ProfileService(repo, clock, Dispatchers.Unconfined),
+        profileService = ProfileService(repo, clock, Dispatchers.Unconfined, routeRepository),
     )
 
     @Test
@@ -114,6 +117,44 @@ class ProfileApiTest {
         assertTrue(json.array("interests").isEmpty())
         assertTrue(json.array("availableInterests").size >= 12)
         assertTrue(json.array("availableInterests").any { it.jsonPrimitive.content == "Архитектура" })
+    }
+
+    @Test
+    fun `saved routes can be added listed and removed`() = testApplication {
+        installProfileApp()
+        val route = routeRepository.create(
+            1L,
+            NewRoute(
+                clientId = null,
+                title = "Сохранённый маршрут",
+                description = null,
+                city = null,
+                type = "walking",
+                difficulty = "easy",
+                startsAt = null,
+                maxParticipants = 2,
+                interests = null,
+                points = emptyList(),
+            )
+        )
+
+        val added = client.put("/api/v1/profile/saved-routes/${route.id}") { bearer(token) }
+        assertEquals(HttpStatusCode.OK, added.status, added.bodyAsText())
+        assertEquals(
+            listOf(route.id),
+            jsonOf(added.bodyAsText()).array("routeIds").map { it.jsonPrimitive.content.toLong() }
+        )
+
+        val listed = client.get("/api/v1/profile/saved-routes") { bearer(token) }
+        assertEquals(HttpStatusCode.OK, listed.status, listed.bodyAsText())
+        assertEquals(
+            listOf(route.id),
+            jsonOf(listed.bodyAsText()).array("routeIds").map { it.jsonPrimitive.content.toLong() }
+        )
+
+        val removed = client.delete("/api/v1/profile/saved-routes/${route.id}") { bearer(token) }
+        assertEquals(HttpStatusCode.OK, removed.status, removed.bodyAsText())
+        assertTrue(jsonOf(removed.bodyAsText()).array("routeIds").isEmpty())
     }
 
     @Test

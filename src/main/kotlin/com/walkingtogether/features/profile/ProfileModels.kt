@@ -35,6 +35,9 @@ data class UpdateRegionRequest(val regionId: String = "")
 @Serializable
 data class SavedPlacesResponse(val placeIds: List<String>)
 
+@Serializable
+data class SavedRoutesResponse(val routeIds: List<Long> = emptyList())
+
 /**
  * `username` is the editable public display name (it historically lived in
  * `users.username`). `email` is intentionally read-only here: changing or
