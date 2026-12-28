@@ -107,6 +107,7 @@ data class RouteDto(
     val createdAt: String,
     val updatedAt: String,
     val version: Int,
+    val distanceKm: Double? = null,
     val points: List<RoutePointDto> = emptyList(),
 )
 

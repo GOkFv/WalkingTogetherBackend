@@ -154,6 +154,7 @@ internal fun RouteRecord.toDto(): RouteDto = RouteDto(
     createdAt = createdAt.toIso(),
     updatedAt = updatedAt.toIso(),
     version = version,
+    distanceKm = routeDistanceKm(points),
     points = points.map { it.toDto() },
 )
 
@@ -188,3 +189,12 @@ internal fun RoutePointRecord.toDto(): RoutePointDto = RoutePointDto(
 )
 
 private fun OffsetDateTime.toIso(): String = toString()
+
+/** Full route length from stored points; callers may later hide a privacy zone from the geometry. */
+private fun routeDistanceKm(points: List<RoutePointRecord>): Double? = when {
+    points.isEmpty() -> null
+    points.size == 1 -> 0.0
+    else -> points.zipWithNext().sumOf { (from, to) ->
+        distanceMeters(from.latitude, from.longitude, to.latitude, to.longitude) / 1000.0
+    }
+}
