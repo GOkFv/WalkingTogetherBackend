@@ -55,6 +55,16 @@ data class PrivacySettingsDto(
 @Serializable
 data class FollowStateResponse(val following: Boolean, val followersCount: Int)
 
+@Serializable
+data class HomeZoneDto(
+    val enabled: Boolean = false,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val radiusMeters: Double = 200.0,
+)
+
+data class HomeZone(val latitude: Double, val longitude: Double, val radiusMeters: Double)
+
 object UserFollowsTable : Table("user_follows") {
     val followerId = long("follower_id").references(Users.id, onDelete = ReferenceOption.CASCADE)
     val followeeId = long("followee_id").references(Users.id, onDelete = ReferenceOption.CASCADE)
@@ -74,6 +84,9 @@ object UserPrivacySettingsTable : Table("user_privacy_settings") {
     val friendsList = varchar("friends_list", 16)
     val followingList = varchar("following_list", 16)
     val followersList = varchar("followers_list", 16)
+    val homeLatitude = double("home_latitude").nullable()
+    val homeLongitude = double("home_longitude").nullable()
+    val homeRadiusMeters = double("home_radius_meters")
     override val primaryKey = PrimaryKey(userId)
 }
 
@@ -189,6 +202,41 @@ class SocialService(
         }
         clean
     }
+
+    suspend fun homeZone(userId: Long): HomeZone? = withContext(ioDispatcher) {
+        transaction {
+            UserPrivacySettingsTable.selectAll().where { UserPrivacySettingsTable.userId eq userId }
+                .singleOrNull()?.let { row ->
+                    val lat = row[UserPrivacySettingsTable.homeLatitude] ?: return@let null
+                    val lon = row[UserPrivacySettingsTable.homeLongitude] ?: return@let null
+                    HomeZone(lat, lon, row[UserPrivacySettingsTable.homeRadiusMeters])
+                }
+        }
+    }
+
+    suspend fun updateHomeZone(userId: Long, zone: HomeZoneDto): HomeZoneDto = withContext(ioDispatcher) {
+        if (zone.enabled) {
+            val lat = zone.latitude ?: throw ValidationException("Укажите широту дома")
+            val lon = zone.longitude ?: throw ValidationException("Укажите долготу дома")
+            if (lat !in -90.0..90.0 || lon !in -180.0..180.0) throw ValidationException("Некорректные координаты")
+            if (zone.radiusMeters !in 50.0..5000.0) throw ValidationException("Радиус должен быть от 50 до 5000 метров")
+        }
+        transaction {
+            UserPrivacySettingsTable.insertIgnore {
+                it[UserPrivacySettingsTable.userId] = userId
+                it[avatar] = "EVERYONE"; it[bio] = "FRIENDS"; it[gender] = "FRIENDS"; it[age] = "FRIENDS"
+                it[zodiac] = "FRIENDS"; it[interests] = "FRIENDS"; it[status] = "FRIENDS"
+                it[friendsList] = "ONLY_ME"; it[followingList] = "ONLY_ME"; it[followersList] = "ONLY_ME"
+                it[homeRadiusMeters] = 200.0
+            }
+            UserPrivacySettingsTable.update({ UserPrivacySettingsTable.userId eq userId }) {
+                it[homeLatitude] = if (zone.enabled) zone.latitude else null
+                it[homeLongitude] = if (zone.enabled) zone.longitude else null
+                it[homeRadiusMeters] = zone.radiusMeters
+            }
+        }
+        zone.copy(enabled = zone.latitude != null && zone.longitude != null && zone.enabled)
+    }
 }
 
 fun Route.socialRoutes(socialService: SocialService = SocialService()) {
@@ -197,6 +245,18 @@ fun Route.socialRoutes(socialService: SocialService = SocialService()) {
         put {
             val request = call.receiveJson<PrivacySettingsDto>()
             call.respond(socialService.updatePrivacy(call.requireUserId(), request))
+        }
+    }
+    route("/profile/privacy/home") {
+        get {
+            val zone = socialService.homeZone(call.requireUserId())
+            call.respond(
+                if (zone == null) HomeZoneDto(enabled = false)
+                else HomeZoneDto(true, zone.latitude, zone.longitude, zone.radiusMeters)
+            )
+        }
+        put {
+            call.respond(socialService.updateHomeZone(call.requireUserId(), call.receiveJson<HomeZoneDto>()))
         }
     }
     post("/follows/{id}") {

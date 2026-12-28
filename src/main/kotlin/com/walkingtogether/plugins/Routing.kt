@@ -72,7 +72,10 @@ fun Application.configureRouting(
     healthCheck: () -> Boolean = DatabaseFactory::ping,
     // Defaults keep the wiring in one place for the real server; tests inject
     // in-memory implementations explicitly.
-    routeService: RouteService = RouteService(ExposedRouteRepository()),
+    routeService: RouteService = RouteService(
+        ExposedRouteRepository(),
+        homeZoneProvider = { userId -> SocialService().homeZone(userId) },
+    ),
     footRouteService: OsrmFootRouteService = OsrmFootRouteService(null),
     liveLocationService: RouteLiveLocationService = RouteLiveLocationService(),
     friendService: FriendService? = null,

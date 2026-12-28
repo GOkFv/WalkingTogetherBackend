@@ -23,6 +23,7 @@ class RouteService(
     private val repository: RouteRepository,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val clock: () -> OffsetDateTime = { OffsetDateTime.now(ZoneOffset.UTC) },
+    private val homeZoneProvider: suspend (Long) -> com.walkingtogether.features.social.HomeZone? = { null },
 ) {
 
     suspend fun create(userId: Long, request: CreateRouteRequest): RouteDto = withContext(ioDispatcher) {
@@ -45,7 +46,17 @@ class RouteService(
 
     suspend fun get(id: Long, viewerId: Long? = null): RouteDto = withContext(ioDispatcher) {
         val route = if (viewerId == null) repository.findActiveById(id) else repository.findVisibleById(id, viewerId)
-        route?.toDto() ?: throw notFound()
+        val record = route ?: throw notFound()
+        val dto = record.toDto()
+        if (viewerId != null && viewerId != record.creatorId) {
+            val zone = homeZoneProvider(record.creatorId)
+            if (zone != null) {
+                return@withContext dto.copy(
+                    points = dto.points.filterNot { distanceMeters(it.latitude, it.longitude, zone.latitude, zone.longitude) <= zone.radiusMeters }
+                )
+            }
+        }
+        dto
     }
 
     suspend fun update(userId: Long, id: Long, request: UpdateRouteRequest): RouteDto =
@@ -109,6 +120,14 @@ class RouteService(
     }
 
     private fun notFound() = NotFoundException("Route not found")
+}
+
+private fun distanceMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+    val r = 6_371_000.0
+    val p1 = Math.toRadians(lat1); val p2 = Math.toRadians(lat2)
+    val dp = p2 - p1; val dl = Math.toRadians(lon2 - lon1)
+    val a = Math.sin(dp / 2) * Math.sin(dp / 2) + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) * Math.sin(dl / 2)
+    return r * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
 }
 
 // ---------------------------------------------------------------------------

@@ -117,7 +117,10 @@ fun Application.module() {
 fun Application.configureHttp(
     authService: AuthService,
     healthCheck: () -> Boolean,
-    routeService: RouteService = RouteService(ExposedRouteRepository()),
+    routeService: RouteService = RouteService(
+        ExposedRouteRepository(),
+        homeZoneProvider = { userId -> com.walkingtogether.features.social.SocialService().homeZone(userId) },
+    ),
     footRouteService: OsrmFootRouteService = OsrmFootRouteService(null),
     liveLocationService: RouteLiveLocationService = RouteLiveLocationService(),
     friendService: FriendService? = null,
