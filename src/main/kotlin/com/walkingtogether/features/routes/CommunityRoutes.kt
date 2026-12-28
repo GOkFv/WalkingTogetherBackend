@@ -27,6 +27,7 @@ import org.jetbrains.exposed.dao.id.EntityID
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNotNull
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNull
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.select
 import org.jetbrains.exposed.sql.selectAll
@@ -130,7 +131,13 @@ class CommunityRouteService(
             PublishWalkResponse(created.id, created.title, created.visibility, created = true)
         }
 
-    suspend fun catalog(viewerId: Long, regionId: String?, limit: Int, feed: String? = null): CommunityRoutesResponse =
+    suspend fun catalog(
+        viewerId: Long,
+        regionId: String?,
+        limit: Int,
+        feed: String? = null,
+        sort: String? = null,
+    ): CommunityRoutesResponse =
         withContext(ioDispatcher) {
             val routeIds = transaction {
                 WalksTable.select(WalksTable.routeId)
@@ -153,7 +160,30 @@ class CommunityRouteService(
                     (regionId.isNullOrBlank() || it.regionId == regionId) &&
                     (followedIds == null || it.creatorId in followedIds)
             }
-            CommunityRoutesResponse(routes.map { it.toSummaryDto() }, routes.size)
+            val enriched = routes.map { route ->
+                val likes = transaction {
+                    RouteLikesTable.selectAll().where { RouteLikesTable.routeId eq route.id }.count().toInt()
+                }
+                val comments = transaction {
+                    RouteCommentsTable.selectAll().where {
+                        (RouteCommentsTable.routeId eq route.id) and RouteCommentsTable.deletedAt.isNull()
+                    }.count().toInt()
+                }
+                val completions = transaction {
+                    RouteCompletionsTable.selectAll().where { RouteCompletionsTable.routeId eq route.id }.count().toInt()
+                }
+                route.toSummaryDto().copy(
+                    likeCount = likes,
+                    commentCount = comments,
+                    completionCount = completions,
+                ) to route.createdAt
+            }
+            val sorted = when (sort?.lowercase()) {
+                "new" -> enriched.sortedByDescending { it.second }
+                "popular" -> enriched.sortedByDescending { it.first.likeCount * 3 + it.first.completionCount * 2 + it.first.commentCount }
+                else -> enriched
+            }
+            CommunityRoutesResponse(sorted.map { it.first }, sorted.size)
         }
 }
 
@@ -165,7 +195,8 @@ fun Route.communityRouteRoutes(service: CommunityRouteService = CommunityRouteSe
     get("/community/routes") {
         val region = call.request.queryParameters["region"]
         val feed = call.request.queryParameters["feed"]
+        val sort = call.request.queryParameters["sort"]
         val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 50
-        call.respond(service.catalog(call.requireUserId(), region, limit, feed))
+        call.respond(service.catalog(call.requireUserId(), region, limit, feed, sort))
     }
 }

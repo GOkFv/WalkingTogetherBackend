@@ -132,6 +132,9 @@ data class RouteSummaryDto(
     val createdAt: String,
     val updatedAt: String,
     val version: Int,
+    val likeCount: Int = 0,
+    val commentCount: Int = 0,
+    val completionCount: Int = 0,
 )
 
 @Serializable
