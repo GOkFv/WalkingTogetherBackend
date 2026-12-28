@@ -11,6 +11,7 @@ import com.walkingtogether.features.profile.ProfileRepository
 import com.walkingtogether.features.walks.WalkRepository
 import com.walkingtogether.features.walks.ExposedWalkRepository
 import com.walkingtogether.features.walks.table.WalksTable
+import com.walkingtogether.features.social.UserFollowsTable
 import com.walkingtogether.features.routes.models.RouteSummaryDto
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.call
@@ -23,6 +24,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import org.jetbrains.exposed.dao.id.EntityID
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNotNull
 import org.jetbrains.exposed.sql.and
@@ -128,7 +130,7 @@ class CommunityRouteService(
             PublishWalkResponse(created.id, created.title, created.visibility, created = true)
         }
 
-    suspend fun catalog(viewerId: Long, regionId: String?, limit: Int): CommunityRoutesResponse =
+    suspend fun catalog(viewerId: Long, regionId: String?, limit: Int, feed: String? = null): CommunityRoutesResponse =
         withContext(ioDispatcher) {
             val routeIds = transaction {
                 WalksTable.select(WalksTable.routeId)
@@ -136,9 +138,21 @@ class CommunityRouteService(
                     .mapNotNull { it[WalksTable.routeId]?.value }
                     .toSet()
             }
+            val followedIds = if (feed.equals("subscriptions", ignoreCase = true)) {
+                transaction {
+                    UserFollowsTable.select(UserFollowsTable.followeeId)
+                        .where { UserFollowsTable.followerId eq viewerId }
+                        .map { it[UserFollowsTable.followeeId] }
+                        .toSet()
+                }
+            } else null
             val routes = routeRepository.list(
                 RouteFilter(limit = limit.coerceIn(1, 100), offset = 0, viewerId = viewerId)
-            ).filter { it.id in routeIds && (regionId.isNullOrBlank() || it.regionId == regionId) }
+            ).filter {
+                it.id in routeIds &&
+                    (regionId.isNullOrBlank() || it.regionId == regionId) &&
+                    (followedIds == null || it.creatorId in followedIds)
+            }
             CommunityRoutesResponse(routes.map { it.toSummaryDto() }, routes.size)
         }
 }
@@ -150,7 +164,8 @@ fun Route.communityRouteRoutes(service: CommunityRouteService = CommunityRouteSe
     }
     get("/community/routes") {
         val region = call.request.queryParameters["region"]
+        val feed = call.request.queryParameters["feed"]
         val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 50
-        call.respond(service.catalog(call.requireUserId(), region, limit))
+        call.respond(service.catalog(call.requireUserId(), region, limit, feed))
     }
 }
