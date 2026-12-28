@@ -42,6 +42,8 @@ import com.walkingtogether.features.routes.RouteFeedbackService
 import com.walkingtogether.features.routes.routeFeedbackRoutes
 import com.walkingtogether.features.friends.FriendService
 import com.walkingtogether.features.friends.friendRoutes
+import com.walkingtogether.features.events.EventService
+import com.walkingtogether.features.events.eventRoutes
 import com.walkingtogether.features.messages.DirectMessageService
 import com.walkingtogether.features.messages.directMessageRoutes
 import com.walkingtogether.features.social.SocialService
@@ -108,6 +110,7 @@ fun Application.configureRouting(
     ),
     safetyService: SafetyService = SafetyService(),
     routeFeedbackService: RouteFeedbackService = RouteFeedbackService(),
+    eventService: EventService = EventService(),
 ) {
     val actualFriendService = friendService ?: FriendService(chatPushNotifier = chatPushNotifier)
     routing {
@@ -135,6 +138,7 @@ fun Application.configureRouting(
                 routeSocialRoutes()
                 communityRouteRoutes()
                 friendRoutes(actualFriendService, profileService, inviteService, chatPushNotifier)
+                eventRoutes(eventService)
                 directMessageRoutes(directMessageService, profileService, chatPushNotifier)
                 socialRoutes(socialService)
                 routeFeedbackRoutes(routeFeedbackService)
