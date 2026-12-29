@@ -108,6 +108,35 @@ class ProfileValidationTest {
     }
 
     @Test
+    fun `expanded interest catalog accepts new activities and popular picks`() {
+        val added = listOf(
+            "Прогулка",
+            "Велопрогулка",
+            "Велопутешествие",
+            "Стрипбар",
+            "Настольные игры",
+            "Уличная музыка",
+            "Музыка",
+            "Природа",
+            "Закаты",
+            "Пикники",
+            "Гастрономия",
+            "Экскурсии",
+            "Театр",
+            "Кино",
+            "Книги",
+            "Танцы",
+            "Путешествия",
+        )
+        assertEquals(emptyList(), added.filterNot { it in ProfileCatalog.INTERESTS })
+        val value = ProfileValidation.validate(
+            UpdateProfileRequest(username = "аня", interests = added),
+            today,
+        )
+        assertEquals(added, value.interests)
+    }
+
+    @Test
     fun `blank optional text is stored as null and username is trimmed`() {
         val value = ProfileValidation.validate(
             UpdateProfileRequest(username = "  аня  ", bio = "   ", gender = " female "),
