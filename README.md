@@ -280,13 +280,6 @@ Header: `Authorization: Bearer JWT_TOKEN`
 | GET | `/api/v1/media/{id}/content` | владелец, участник маршрута (route-медиа) или `direct_peer_id` (фото личного чата) |
 | DELETE | `/api/v1/media/{id}` | soft delete медиа + удалить файл (только владелец) |
 | GET | `/i/{code}` | публичная HTML-страница приглашения (вне JWT; короткая ссылка `<base>/i/<CODE>`) |
-| GET | `/api/v1/game/sessions/active` | активная игровая сессия: `{"session": GameStateDto|null}` |
-| POST | `/api/v1/game/sessions` | начать/продолжить игру (`{mode, latitude, longitude}`; 201 новая / 200 активная) |
-| GET | `/api/v1/game/sessions/{id}` | состояние сессии (advance ботов, без новых очков; `events: []`) |
-| POST | `/api/v1/game/sessions/{id}/location` | координаты пользователя: дистанция, поимки, новый батч, авто-финиш |
-| POST | `/api/v1/game/sessions/{id}/finish` | завершить (опционально `{latitude?, longitude?}`); идемпотентно → `GameResultDto` |
-| GET | `/api/v1/game/profile` | игровой профиль и место в рейтинге |
-| GET | `/api/v1/game/leaderboard` | рейтинг (`limit` 1..100, default 50; только сыгравшие) |
 
 Чужой ресурс → `403`, отсутствующий → `404`, невалидные поля → `400` JSON.
 
@@ -381,31 +374,7 @@ GET /i/Y8BBAKV5 -> 200 text/html; charset=utf-8
 * Активный инвайт → мобильная orange/white страница: экранированные название маршрута и имя создателя, код, кнопка «Открыть в Walk Together» на `walktogether://invite/<CODE>`, подсказка «Люди → Найти спутников → Ввести код», OpenGraph/title-теги. Никаких приватных данных, кроме title/creator/code.
 * Неизвестный/истёкший/исчерпанный/удалённый инвайт → дружелюбная HTML-страница со статусом `404`. JSON-эндпоинт `GET /api/v1/invites/{code}` остался прежним (JWT).
 
-Игра «Погоня за монстрами» (`/api/v1/game`, JWT; миграция V33: `game_sessions`, `game_bots` с `leg_geometry JSONB`, `user_game_stats`):
-
-```json
-// POST /api/v1/game/sessions  {"mode":"WALK","latitude":59.9343,"longitude":30.3351}
-{"sessionId":1,"mode":"WALK","status":"ACTIVE","startedAt":"2026-12-29T12:00:00Z","batch":1,
- "distanceMeters":0.0,"botsCaught":0,"score":0,"catchRadiusMeters":30.0,"outsideCity":false,
- "bots":[{"id":1,"name":"Канашнабл","color":"#E4574C","latitude":59.935,"longitude":30.336,"speedKmh":4.4}],
- "events":[]}
-
-// POST /api/v1/game/sessions/1/location  {"latitude":59.935,"longitude":30.336}
-// events: [{"type":"BOT_CAUGHT","botId":1,"botName":"Канашнабл","points":100,"batch":1},
-//          {"type":"NEW_BATCH","points":0,"batch":2}]
-
-// POST /api/v1/game/sessions/1/finish -> GameResultDto
-{"sessionId":1,"mode":"WALK","status":"FINISHED","startedAt":"...","finishedAt":"...",
- "distanceMeters":812.4,"botsCaught":2,"distancePoints":812,"botPoints":200,"score":1012,
- "totalScore":1012,"gamesPlayed":1,"botsCaughtTotal":2,"rank":1,"totalPlayers":1,
- "finishReason":"USER_FINISHED"}
-```
-
-* Только Санкт-Петербург: граница из `src/main/resources/game/spb_city_boundary.json` (GeoJSON MultiPolygon). Старт вне города → `400 outside_game_zone`; внутри сессии вне города очки/поимки не начисляются (`outsideCity=true`), 60 с подряд вне города → авто-финиш `OUTSIDE_CITY` (повторный вход сбрасывает таймер).
-* 5 ботов в батче с фиксированными именами/цветами (`Канашнабл #E4574C`, `Чиболото #3FA66B`, `Кракозабрь #3C7DD9`, `Грандль #F2A33A`, `Юань-3 #8B5CF6`); WALK 4–5 км/ч, BIKE 12–15 км/ч; спавн в 150–450 м по дорожной дистанции, ноги 200–500 м по OSRM foot (`OSRM_URL`; при недоступности — straight-line fallback), пауза 1–2 с в конце ноги, leash >600 м / respawn >1000 м.
-* Радиус поимки 30 м; при поимке всех 5 сразу спавнится следующий батч (те же имена/цвета), `batch += 1`, `botsCaught` и очки накопительные. `distancePoints = floor(distanceMeters)`, `botPoints = 100 * botsCaught`, `score = distancePoints + botPoints`. Анти-читерских проверок скорости/точности нет; клиент присылает только координаты.
-* Активная сессия одна на пользователя (partial unique index): повторный `POST /sessions` возвращает её (`200`); активная старше 6 ч без обновлений авто-финишируется (`USER_FINISHED`). `POST /finish` идемпотентен (хранит снимок результата и не дублирует статистику); при переданных координатах сначала обрабатывается финальная точка. Игра не создаёт прогулок/истории.
-* `GET /leaderboard`: только `gamesPlayed > 0`, порядок `totalScore desc, botsCaught desc, updatedAt asc, userId asc`; `me` — строка текущего пользователя или отсутствует; лимит 1..100 (default 50). Профиль без игр: нули, `rank` отсутствует.
+> Игра «Погоня за монстрами» удалена из продукта: эндпоинтов `/api/v1/game`, игровых кода/ресурсов/тестов больше нет. Миграция `V33__game.sql` остаётся в истории Flyway, а `V34__remove_game.sql` удаляет таблицы `game_bots`, `game_sessions`, `user_game_stats` и все игровые данные.
 
 Чат маршрута (доступен владельцу и участникам):
 

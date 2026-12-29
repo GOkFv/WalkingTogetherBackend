@@ -33,7 +33,6 @@ import com.walkingtogether.features.push.PushTokenRepository
 import com.walkingtogether.features.routes.RouteRepository
 import com.walkingtogether.features.routes.RouteService
 import com.walkingtogether.features.friends.FriendService
-import com.walkingtogether.features.game.GameService
 import com.walkingtogether.features.push.ChatPushNotifier
 import com.walkingtogether.features.walks.WalkRepository
 import com.walkingtogether.features.walks.WalkService
@@ -111,7 +110,6 @@ fun ApplicationTestBuilder.installDomainApp(
     directMessageService: DirectMessageService? = null,
     eventService: EventService? = null,
     chatPushNotifier: ChatPushNotifier? = null,
-    gameService: GameService? = null,
 ) {
     // One notifier instance shared by the HTTP wiring, FriendService and tests.
     val chatServiceInstance = ChatService(chatRepository, Dispatchers.Unconfined)
@@ -149,7 +147,6 @@ fun ApplicationTestBuilder.installDomainApp(
             serverNotificationService = notificationService,
             directMessageService = directMessageService ?: DirectMessageService(),
             eventService = eventService ?: EventService(),
-            gameService = gameService ?: GameService(),
             mediaService = mediaService,
             profileService = profileService,
             emailService = emailService,
