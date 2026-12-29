@@ -33,6 +33,8 @@ import com.walkingtogether.features.push.PushTokenRepository
 import com.walkingtogether.features.routes.RouteRepository
 import com.walkingtogether.features.routes.RouteService
 import com.walkingtogether.features.friends.FriendService
+import com.walkingtogether.features.game.GameService
+import com.walkingtogether.features.push.ChatPushNotifier
 import com.walkingtogether.features.walks.WalkRepository
 import com.walkingtogether.features.walks.WalkService
 import com.walkingtogether.features.walks.WalkMapMatcher
@@ -108,7 +110,19 @@ fun ApplicationTestBuilder.installDomainApp(
     notificationService: ServerNotificationService? = null,
     directMessageService: DirectMessageService? = null,
     eventService: EventService? = null,
+    chatPushNotifier: ChatPushNotifier? = null,
+    gameService: GameService? = null,
 ) {
+    // One notifier instance shared by the HTTP wiring, FriendService and tests.
+    val chatServiceInstance = ChatService(chatRepository, Dispatchers.Unconfined)
+    val notifier = chatPushNotifier ?: ChatPushNotifier(
+        repository = pushTokenRepository,
+        pushSender = pushSender,
+        routeAudience = chatServiceInstance::routeAudience,
+        routeTitle = chatServiceInstance::routeTitle,
+        isUserOnline = { chatHub.isUserOnline(it) },
+        notificationService = notificationService,
+    )
     application {
         configureHttp(
             authService = AuthService(
@@ -126,14 +140,16 @@ fun ApplicationTestBuilder.installDomainApp(
             ),
             participantService = ParticipantService(participantRepository, Dispatchers.Unconfined),
             inviteService = InviteService(routeRepository, inviteRepository, Dispatchers.Unconfined),
-            chatService = ChatService(chatRepository, Dispatchers.Unconfined),
+            chatService = chatServiceInstance,
             chatHub = chatHub,
             pushTokenRepository = pushTokenRepository,
             pushSender = pushSender,
+            chatPushNotifier = notifier,
             friendService = friendService,
             serverNotificationService = notificationService,
             directMessageService = directMessageService ?: DirectMessageService(),
             eventService = eventService ?: EventService(),
+            gameService = gameService ?: GameService(),
             mediaService = mediaService,
             profileService = profileService,
             emailService = emailService,

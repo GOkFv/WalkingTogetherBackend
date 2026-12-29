@@ -2,6 +2,8 @@ package com.walkingtogether.features.notifications
 
 import com.walkingtogether.features.array
 import com.walkingtogether.features.bearer
+import com.walkingtogether.features.chat.ChatService
+import com.walkingtogether.features.chat.InMemoryChatRepository
 import com.walkingtogether.features.domainJwtService
 import com.walkingtogether.features.friends.FriendService
 import com.walkingtogether.features.friends.InMemoryFriendRepository
@@ -16,6 +18,9 @@ import com.walkingtogether.features.participants.InMemoryParticipantRepository
 import com.walkingtogether.features.profile.InMemoryProfileRepository
 import com.walkingtogether.features.profile.ProfileService
 import com.walkingtogether.features.profile.StoredProfile
+import com.walkingtogether.features.push.ChatPushNotifier
+import com.walkingtogether.features.push.InMemoryPushTokenRepository
+import com.walkingtogether.features.push.NoopPushSender
 import com.walkingtogether.features.routes.InMemoryRouteRepository
 import com.walkingtogether.features.text
 import com.walkingtogether.features.walks.InMemoryWalkRepository
@@ -57,7 +62,7 @@ class NotificationApiTest {
     private val routeRepository = InMemoryRouteRepository(usernames = usernames)
     private val walkRepository = InMemoryWalkRepository()
     private val participantRepository = InMemoryParticipantRepository(routeRepository, usernames)
-    private val friendRepository = InMemoryFriendRepository(setOf(1L to 2L, 1L to 3L))
+    private val friendRepository = InMemoryFriendRepository(setOf(1L to 2L, 1L to 3L), usernames)
     private val notificationRepository = InMemoryServerNotificationRepository()
     private val directMessageRepository = InMemoryDirectMessageRepository()
     private val profileRepository = InMemoryProfileRepository().apply {
@@ -81,6 +86,19 @@ class NotificationApiTest {
     )
 
     private fun ApplicationTestBuilder.installApp() {
+        val notificationService = ServerNotificationService(
+            repository = notificationRepository,
+            ioDispatcher = Dispatchers.Unconfined,
+        )
+        val chatRepository = InMemoryChatRepository(routeRepository, participantRepository, usernames)
+        val chatService = ChatService(chatRepository, Dispatchers.Unconfined)
+        val notifier = ChatPushNotifier(
+            repository = InMemoryPushTokenRepository(),
+            pushSender = NoopPushSender(),
+            routeAudience = chatService::routeAudience,
+            routeTitle = chatService::routeTitle,
+            notificationService = notificationService,
+        )
         val mediaService = MediaService(
             repository = InMemoryMediaRepository(),
             storage = MediaStorage(mediaDir.toString()),
@@ -95,6 +113,8 @@ class NotificationApiTest {
             routeRepository,
             walkRepository,
             participantRepository = participantRepository,
+            chatRepository = chatRepository,
+            chatPushNotifier = notifier,
             mediaService = mediaService,
             profileService = ProfileService(
                 repository = profileRepository,
@@ -103,12 +123,11 @@ class NotificationApiTest {
             ),
             friendService = FriendService(
                 repository = friendRepository,
+                profileRepository = profileRepository,
                 ioDispatcher = Dispatchers.Unconfined,
+                chatPushNotifier = notifier,
             ),
-            notificationService = ServerNotificationService(
-                repository = notificationRepository,
-                ioDispatcher = Dispatchers.Unconfined,
-            ),
+            notificationService = notificationService,
             directMessageService = DirectMessageService(
                 repository = directMessageRepository,
                 friendRepository = friendRepository,
@@ -427,5 +446,45 @@ class NotificationApiTest {
         // User 4 is not Alice's friend and never receives the invite; Alice is the actor.
         assertTrue(notificationRepository.containedIn(4L).isEmpty())
         assertTrue(notificationRepository.containedIn(1L).isEmpty())
+    }
+
+    @Test
+    fun `friend request and acceptance persist FRIEND_REQUEST and FRIEND_ACCEPTED`() = testApplication {
+        installApp()
+
+        // Alice sends a friend request to Bob (push is disabled: NoopPushSender).
+        val sent = client.post("/api/v1/friends/requests/by-user/2") { bearer(aliceToken) }
+        assertEquals(HttpStatusCode.OK, sent.status, sent.bodyAsText())
+        val outgoing = jsonOf(sent.bodyAsText()).array("outgoing")
+        assertEquals(1, outgoing.size)
+        val requestId = outgoing.single().jsonObject.text("id").toLong()
+
+        val bobRows = awaitFor(2L, 1)
+        val requestRow = bobRows.single()
+        assertEquals("FRIEND_REQUEST", requestRow.type)
+        assertEquals("Заявка в друзья", requestRow.title)
+        assertEquals("alice хочет добавить вас в друзья", requestRow.body)
+        assertEquals(1L, requestRow.actorId)
+        assertEquals("alice", requestRow.actorName)
+        assertTrue(requestRow.routeId == null && requestRow.routeTitle == null && requestRow.inviteCode == null)
+        assertFalse(requestRow.read)
+        assertTrue(notificationRepository.containedIn(1L).isEmpty(), "the requester is the actor")
+
+        // Bob accepts: Alice gets FRIEND_ACCEPTED with the same wording as the push.
+        val accepted = client.post("/api/v1/friends/requests/$requestId/accept") { bearer(bobToken) }
+        assertEquals(HttpStatusCode.OK, accepted.status, accepted.bodyAsText())
+
+        val aliceRows = awaitFor(1L, 1)
+        val acceptedRow = aliceRows.single()
+        assertEquals("FRIEND_ACCEPTED", acceptedRow.type)
+        assertEquals("Заявка принята", acceptedRow.title)
+        assertEquals("bob принял(а) вашу заявку в друзья", acceptedRow.body)
+        assertEquals(2L, acceptedRow.actorId)
+        assertEquals("bob", acceptedRow.actorName)
+        assertTrue(acceptedRow.routeId == null && acceptedRow.routeTitle == null && acceptedRow.inviteCode == null)
+        assertFalse(acceptedRow.read)
+
+        // Accepting does not duplicate the request row.
+        assertEquals(1, notificationRepository.containedIn(2L).size)
     }
 }

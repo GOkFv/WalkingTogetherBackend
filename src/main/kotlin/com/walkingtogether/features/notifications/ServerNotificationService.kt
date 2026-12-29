@@ -135,6 +135,59 @@ class ServerNotificationService(
         )
     }
 
+    /**
+     * `FRIEND_REQUEST` for the addressee of a friend request. Title/body are the
+     * exact wording used by the RuStore push, so the Android client can dedupe a
+     * push notification against the inbox row by title+body.
+     */
+    suspend fun recordFriendRequest(
+        recipientId: Long,
+        actorId: Long?,
+        actorName: String?,
+    ): Int = recordFriendEvent(
+        recipientId = recipientId,
+        actorId = actorId,
+        actorName = actorName,
+        type = NotificationType.FRIEND_REQUEST,
+        title = FRIEND_REQUEST_TITLE,
+        body = friendRequestBody(actorName),
+    )
+
+    /** `FRIEND_ACCEPTED` for the original requester when their request is accepted. */
+    suspend fun recordFriendAccepted(
+        recipientId: Long,
+        actorId: Long?,
+        actorName: String?,
+    ): Int = recordFriendEvent(
+        recipientId = recipientId,
+        actorId = actorId,
+        actorName = actorName,
+        type = NotificationType.FRIEND_ACCEPTED,
+        title = FRIEND_ACCEPTED_TITLE,
+        body = friendAcceptedBody(actorName),
+    )
+
+    private suspend fun recordFriendEvent(
+        recipientId: Long,
+        actorId: Long?,
+        actorName: String?,
+        type: String,
+        title: String,
+        body: String,
+    ): Int = record(
+        listOf(
+            NewServerNotification(
+                userId = recipientId,
+                type = type,
+                title = title,
+                body = body,
+                actorId = actorId,
+                actorName = normalizeName(actorName),
+                createdAt = clock(),
+            ),
+        ),
+    )
+
     private suspend fun record(rows: List<NewServerNotification>): Int = withContext(ioDispatcher) {
         if (rows.isEmpty()) 0 else repository.createAll(rows)
     }
@@ -149,6 +202,8 @@ class ServerNotificationService(
 
         const val DIRECT_MESSAGE_TITLE = "Новое сообщение"
         const val INVITE_TITLE = "Приглашение в маршрут"
+        const val FRIEND_REQUEST_TITLE = "Заявка в друзья"
+        const val FRIEND_ACCEPTED_TITLE = "Заявка принята"
 
         /** Preview used in inbox/push bodies for an image-only direct message. */
         const val PHOTO_PREVIEW = "📷 Фото"
@@ -156,6 +211,7 @@ class ServerNotificationService(
         private const val MAX_TITLE_LENGTH = 200
         private const val MAX_NAME_LENGTH = 120
         private const val FALLBACK_NAME = "Друг"
+        private const val FRIEND_FALLBACK_NAME = "Пользователь"
         const val FALLBACK_ACTOR_NAME = FALLBACK_NAME
 
         /** Inbox/push body of a direct message: `<actor>: <text|📷 Фото>`. */
@@ -172,5 +228,13 @@ class ServerNotificationService(
                 if (!routeTitle.isNullOrBlank()) append(" «$routeTitle»")
                 append(". Код: $code")
             }
+
+        /** Inbox/push body of a friend request: `<Имя> хочет добавить вас в друзья`. */
+        fun friendRequestBody(actorName: String?): String =
+            "${actorName?.trim()?.takeIf { it.isNotEmpty() } ?: FRIEND_FALLBACK_NAME} хочет добавить вас в друзья"
+
+        /** Inbox/push body of an accepted request: `<Имя> принял(а) вашу заявку в друзья`. */
+        fun friendAcceptedBody(actorName: String?): String =
+            "${actorName?.trim()?.takeIf { it.isNotEmpty() } ?: FRIEND_FALLBACK_NAME} принял(а) вашу заявку в друзья"
     }
 }

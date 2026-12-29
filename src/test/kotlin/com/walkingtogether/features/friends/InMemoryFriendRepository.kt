@@ -9,8 +9,10 @@ import java.time.OffsetDateTime
  */
 class InMemoryFriendRepository(
     friendPairs: Set<Pair<Long, Long>> = emptySet(),
+    usernames: Map<Long, String> = emptyMap(),
 ) : FriendRepository {
 
+    private val usernames = usernames.toMutableMap()
     private val friends = mutableSetOf<Pair<Long, Long>>().apply {
         friendPairs.forEach { (a, b) -> add(pair(a, b)) }
     }
@@ -82,12 +84,36 @@ class InMemoryFriendRepository(
         val friendIds = friends
             .filter { it.first == userId || it.second == userId }
             .map { if (it.first == userId) it.second else it.first }
+        val incoming = requests
+            .filter { it.addresseeId == userId && it.status == "PENDING" }
+            .map { request ->
+                FriendRequestDto(
+                    id = request.id,
+                    userId = request.requesterId,
+                    username = usernameOf(request.requesterId),
+                    createdAt = request.createdAt.toString(),
+                )
+            }
+        val outgoing = requests
+            .filter { it.requesterId == userId && it.status == "PENDING" }
+            .map { request ->
+                FriendRequestDto(
+                    id = request.id,
+                    userId = request.addresseeId,
+                    username = usernameOf(request.addresseeId),
+                    createdAt = request.createdAt.toString(),
+                )
+            }
         return FriendsOverviewResponse(
             myCode = "CODE$userId",
-            friends = friendIds.map { FriendDto(id = it, username = "user$it") },
+            friends = friendIds.map { FriendDto(id = it, username = usernameOf(it)) },
+            incoming = incoming,
+            outgoing = outgoing,
             totalFriends = friendIds.size,
         )
     }
+
+    private fun usernameOf(userId: Long): String = usernames[userId] ?: "user$userId"
 
     override suspend fun areFriends(a: Long, b: Long): Boolean = pair(a, b) in friends
 

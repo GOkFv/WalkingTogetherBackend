@@ -44,6 +44,11 @@ import com.walkingtogether.features.friends.FriendService
 import com.walkingtogether.features.friends.friendRoutes
 import com.walkingtogether.features.events.EventService
 import com.walkingtogether.features.events.eventRoutes
+import com.walkingtogether.features.game.ExposedGameRepository
+import com.walkingtogether.features.game.GameService
+import com.walkingtogether.features.game.OsrmFootGameRouter
+import com.walkingtogether.features.game.gameRoutes
+import com.walkingtogether.features.invites.inviteLandingRoutes
 import com.walkingtogether.features.messages.DirectMessageService
 import com.walkingtogether.features.messages.directMessageRoutes
 import com.walkingtogether.features.notifications.ServerNotificationService
@@ -117,6 +122,10 @@ fun Application.configureRouting(
     safetyService: SafetyService = SafetyService(),
     routeFeedbackService: RouteFeedbackService = RouteFeedbackService(),
     eventService: EventService = EventService(),
+    gameService: GameService = GameService(
+        repository = ExposedGameRepository(),
+        router = OsrmFootGameRouter(footRouteService),
+    ),
 ) {
     val actualFriendService = friendService ?: FriendService(chatPushNotifier = chatPushNotifier)
     routing {
@@ -135,6 +144,8 @@ fun Application.configureRouting(
         }
 
         placeImageRoutes()
+        // Public short invite landing page: GET /i/{code} outside JWT auth.
+        inviteLandingRoutes(inviteService)
         authRoutes(authService, emailService)
 
         // MVP simplification: every domain endpoint requires a valid JWT.
@@ -145,6 +156,7 @@ fun Application.configureRouting(
                 communityRouteRoutes()
                 friendRoutes(actualFriendService, profileService, inviteService, chatPushNotifier)
                 eventRoutes(eventService)
+                gameRoutes(gameService)
                 directMessageRoutes(directMessageService, profileService, chatPushNotifier)
                 serverNotificationService?.let { notificationRoutes(it) }
                 socialRoutes(socialService)

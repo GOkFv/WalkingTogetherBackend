@@ -10,9 +10,12 @@ object NotificationType {
     const val ROUTE_INVITE = "ROUTE_INVITE"
     const val USER_JOINED = "USER_JOINED"
     const val USER_LEFT = "USER_LEFT"
+    const val FRIEND_REQUEST = "FRIEND_REQUEST"
+    const val FRIEND_ACCEPTED = "FRIEND_ACCEPTED"
 
     val ALL: Set<String> = setOf(
         DIRECT_MESSAGE, ROUTE_UPDATED, ROUTE_CANCELLED, ROUTE_INVITE, USER_JOINED, USER_LEFT,
+        FRIEND_REQUEST, FRIEND_ACCEPTED,
     )
 }
 

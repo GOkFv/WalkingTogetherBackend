@@ -279,6 +279,14 @@ Header: `Authorization: Bearer JWT_TOKEN`
 | GET | `/api/v1/media` | свои медиа (`routeId`, `walkId` — фильтры; фото личного чата не входят) |
 | GET | `/api/v1/media/{id}/content` | владелец, участник маршрута (route-медиа) или `direct_peer_id` (фото личного чата) |
 | DELETE | `/api/v1/media/{id}` | soft delete медиа + удалить файл (только владелец) |
+| GET | `/i/{code}` | публичная HTML-страница приглашения (вне JWT; короткая ссылка `<base>/i/<CODE>`) |
+| GET | `/api/v1/game/sessions/active` | активная игровая сессия: `{"session": GameStateDto|null}` |
+| POST | `/api/v1/game/sessions` | начать/продолжить игру (`{mode, latitude, longitude}`; 201 новая / 200 активная) |
+| GET | `/api/v1/game/sessions/{id}` | состояние сессии (advance ботов, без новых очков; `events: []`) |
+| POST | `/api/v1/game/sessions/{id}/location` | координаты пользователя: дистанция, поимки, новый батч, авто-финиш |
+| POST | `/api/v1/game/sessions/{id}/finish` | завершить (опционально `{latitude?, longitude?}`); идемпотентно → `GameResultDto` |
+| GET | `/api/v1/game/profile` | игровой профиль и место в рейтинге |
+| GET | `/api/v1/game/leaderboard` | рейтинг (`limit` 1..100, default 50; только сыгравшие) |
 
 Чужой ресурс → `403`, отсутствующий → `404`, невалидные поля → `400` JSON.
 
@@ -350,7 +358,7 @@ Header: `Authorization: Bearer JWT_TOKEN`
 
 * `afterId` отсутствует/0 → последние `limit` уведомлений (в ответе по возрастанию `id`); `afterId > 0` → только `id > afterId` по возрастанию. `limit` 1..200, default 100.
 * `POST /notifications/read` меняет только строки текущего пользователя; неизвестные/чужие id игнорируются, `ids: []` → `marked: 0`. Отдельного decline-эндпоинта нет: отказ от инвайта = отметить уведомление прочитанным.
-* Типы: `DIRECT_MESSAGE` (тело `<actor>: <текст|📷 Фото>`), `ROUTE_UPDATED` (детали/точки), `ROUTE_CANCELLED`, `ROUTE_INVITE` (routeId/routeTitle/inviteCode/actor), `USER_JOINED`, `USER_LEFT`.
+* Типы: `DIRECT_MESSAGE` (тело `<actor>: <текст|📷 Фото>`), `ROUTE_UPDATED` (детали/точки), `ROUTE_CANCELLED`, `ROUTE_INVITE` (routeId/routeTitle/inviteCode/actor), `USER_JOINED`, `USER_LEFT`, `FRIEND_REQUEST`, `FRIEND_ACCEPTED` (V32; заголовки/тексты совпадают с push: `Заявка в друзья` / `<Имя> хочет добавить вас в друзья`, `Заявка принята` / `<Имя> принял(а) вашу заявку в друзья`; actorId/actorName заполнены, route-поля null).
 * Строки пишутся в `ChatPushNotifier` до проверок push/токенов: push остаётся best-effort, но уведомление сохраняется даже при выключенном push или отсутствии токена. События маршрута уходят всем получателям кроме актёра; `ROUTE_INVITE` — только выбранным друзьям при `POST /routes/{id}/invite-friends`.
 
 Личные сообщения и фото (только между друзьями):
@@ -363,6 +371,41 @@ Header: `Authorization: Bearer JWT_TOKEN`
 
 * Фото личного чата загружается в `user_media` с `direct_peer_id=peerId` (`route_id`/`walk_id` = NULL), только `kind=PHOTO` и только друг; `GET /media` его не показывает. `GET /media/{id}/content` разрешён владельцу и `direct_peer_id`; `DELETE` — только владельцу.
 * Отправка: `text` (trim, ≤2000) и/или `imageUrl`; `imageUrl` обязан быть локальным `/api/v1/media/{id}/content` фото, загруженного отправителем для этого получателя (`direct_peer_id = otherUserId`), иначе `400`/`403`. Пустой текст + фото → превью и inbox-тело `📷 Фото`.
+
+Публичная короткая ссылка-приглашение (без JWT):
+
+```text
+GET /i/Y8BBAKV5 -> 200 text/html; charset=utf-8
+```
+
+* Активный инвайт → мобильная orange/white страница: экранированные название маршрута и имя создателя, код, кнопка «Открыть в Walk Together» на `walktogether://invite/<CODE>`, подсказка «Люди → Найти спутников → Ввести код», OpenGraph/title-теги. Никаких приватных данных, кроме title/creator/code.
+* Неизвестный/истёкший/исчерпанный/удалённый инвайт → дружелюбная HTML-страница со статусом `404`. JSON-эндпоинт `GET /api/v1/invites/{code}` остался прежним (JWT).
+
+Игра «Погоня за монстрами» (`/api/v1/game`, JWT; миграция V33: `game_sessions`, `game_bots` с `leg_geometry JSONB`, `user_game_stats`):
+
+```json
+// POST /api/v1/game/sessions  {"mode":"WALK","latitude":59.9343,"longitude":30.3351}
+{"sessionId":1,"mode":"WALK","status":"ACTIVE","startedAt":"2026-12-29T12:00:00Z","batch":1,
+ "distanceMeters":0.0,"botsCaught":0,"score":0,"catchRadiusMeters":30.0,"outsideCity":false,
+ "bots":[{"id":1,"name":"Канашнабл","color":"#E4574C","latitude":59.935,"longitude":30.336,"speedKmh":4.4}],
+ "events":[]}
+
+// POST /api/v1/game/sessions/1/location  {"latitude":59.935,"longitude":30.336}
+// events: [{"type":"BOT_CAUGHT","botId":1,"botName":"Канашнабл","points":100,"batch":1},
+//          {"type":"NEW_BATCH","points":0,"batch":2}]
+
+// POST /api/v1/game/sessions/1/finish -> GameResultDto
+{"sessionId":1,"mode":"WALK","status":"FINISHED","startedAt":"...","finishedAt":"...",
+ "distanceMeters":812.4,"botsCaught":2,"distancePoints":812,"botPoints":200,"score":1012,
+ "totalScore":1012,"gamesPlayed":1,"botsCaughtTotal":2,"rank":1,"totalPlayers":1,
+ "finishReason":"USER_FINISHED"}
+```
+
+* Только Санкт-Петербург: граница из `src/main/resources/game/spb_city_boundary.json` (GeoJSON MultiPolygon). Старт вне города → `400 outside_game_zone`; внутри сессии вне города очки/поимки не начисляются (`outsideCity=true`), 60 с подряд вне города → авто-финиш `OUTSIDE_CITY` (повторный вход сбрасывает таймер).
+* 5 ботов в батче с фиксированными именами/цветами (`Канашнабл #E4574C`, `Чиболото #3FA66B`, `Кракозабрь #3C7DD9`, `Грандль #F2A33A`, `Юань-3 #8B5CF6`); WALK 4–5 км/ч, BIKE 12–15 км/ч; спавн в 150–450 м по дорожной дистанции, ноги 200–500 м по OSRM foot (`OSRM_URL`; при недоступности — straight-line fallback), пауза 1–2 с в конце ноги, leash >600 м / respawn >1000 м.
+* Радиус поимки 30 м; при поимке всех 5 сразу спавнится следующий батч (те же имена/цвета), `batch += 1`, `botsCaught` и очки накопительные. `distancePoints = floor(distanceMeters)`, `botPoints = 100 * botsCaught`, `score = distancePoints + botPoints`. Анти-читерских проверок скорости/точности нет; клиент присылает только координаты.
+* Активная сессия одна на пользователя (partial unique index): повторный `POST /sessions` возвращает её (`200`); активная старше 6 ч без обновлений авто-финишируется (`USER_FINISHED`). `POST /finish` идемпотентен (хранит снимок результата и не дублирует статистику); при переданных координатах сначала обрабатывается финальная точка. Игра не создаёт прогулок/истории.
+* `GET /leaderboard`: только `gamesPlayed > 0`, порядок `totalScore desc, botsCaught desc, updatedAt asc, userId asc`; `me` — строка текущего пользователя или отсутствует; лимит 1..100 (default 50). Профиль без игр: нули, `rank` отсутствует.
 
 Чат маршрута (доступен владельцу и участникам):
 

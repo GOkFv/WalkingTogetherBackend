@@ -73,7 +73,7 @@ class FriendService(
         when {
             existing == null -> {
                 repository.createRequest(userId, targetId, now())
-                chatPushNotifier?.dispatchFriendRequest(targetId, usernameOf(userId))
+                chatPushNotifier?.dispatchFriendRequest(targetId, usernameOf(userId), actorId = userId)
             }
             existing.status == "ACCEPTED" -> throw ConflictException(
                 "Пользователь уже у вас в друзьях",
@@ -88,7 +88,11 @@ class FriendService(
                 if (!repository.acceptRequest(existing.id, userId, now())) {
                     throw NotFoundException("Заявка не найдена")
                 }
-                chatPushNotifier?.dispatchFriendAccepted(existing.requesterId, usernameOf(userId))
+                chatPushNotifier?.dispatchFriendAccepted(
+                    existing.requesterId,
+                    usernameOf(userId),
+                    actorId = userId,
+                )
             }
         }
     }
@@ -100,7 +104,11 @@ class FriendService(
                 throw NotFoundException("Заявка не найдена")
             }
             if (pending != null) {
-                chatPushNotifier?.dispatchFriendAccepted(pending.requesterId, usernameOf(userId))
+                chatPushNotifier?.dispatchFriendAccepted(
+                    pending.requesterId,
+                    usernameOf(userId),
+                    actorId = userId,
+                )
             }
             repository.overview(userId)
         }

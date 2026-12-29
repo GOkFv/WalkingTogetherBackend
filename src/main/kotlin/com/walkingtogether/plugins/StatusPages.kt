@@ -54,6 +54,9 @@ fun Application.configureStatusPages() {
         }
 
         status(HttpStatusCode.NotFound) { call, status ->
+            // GET /i/{code} renders its own mobile-friendly HTML 404 page; keep it
+            // instead of replacing it with the JSON API error payload.
+            if (call.request.path().startsWith("/i/")) return@status
             call.respond(status, ErrorResponse("not_found", "Resource not found"))
         }
     }

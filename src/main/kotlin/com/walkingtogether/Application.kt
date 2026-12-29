@@ -17,6 +17,10 @@ import com.walkingtogether.features.media.MediaStorage
 import com.walkingtogether.features.messages.DirectMessageService
 import com.walkingtogether.features.notifications.ServerNotificationService
 import com.walkingtogether.features.events.EventService
+import com.walkingtogether.features.game.CityBoundary
+import com.walkingtogether.features.game.ExposedGameRepository
+import com.walkingtogether.features.game.GameService
+import com.walkingtogether.features.game.OsrmFootGameRouter
 import com.walkingtogether.features.participants.ExposedParticipantRepository
 import com.walkingtogether.features.participants.ParticipantService
 import com.walkingtogether.features.profile.ExposedProfileRepository
@@ -103,6 +107,14 @@ fun Application.module() {
         repository = ExposedWalkRepository(),
         mapMatcher = mapMatcher,
     )
+    val footRouteService = OsrmFootRouteService(config.osrmUrl)
+    // Game bots follow OSRM foot routes; without OSRM the service falls back to
+    // straight-line legs, so the game still starts and is playable.
+    val gameService = GameService(
+        repository = ExposedGameRepository(),
+        router = OsrmFootGameRouter(footRouteService),
+        boundary = CityBoundary.spb(),
+    )
 
     configureHttp(
         authService,
@@ -110,8 +122,9 @@ fun Application.module() {
         walkService = walkService,
         pushSender = pushSender,
         mediaService = mediaService,
-        footRouteService = OsrmFootRouteService(config.osrmUrl),
+        footRouteService = footRouteService,
         serverNotificationService = serverNotificationService,
+        gameService = gameService,
     )
 }
 
@@ -169,6 +182,12 @@ fun Application.configureHttp(
     safetyService: SafetyService = SafetyService(),
     directMessageService: DirectMessageService = DirectMessageService(),
     eventService: EventService = EventService(),
+    // Game wiring: OSRM-foot bot router (same OSRM_URL as route previews) + SPb
+    // boundary; tests inject an in-memory repository/router.
+    gameService: GameService = GameService(
+        repository = ExposedGameRepository(),
+        router = OsrmFootGameRouter(footRouteService),
+    ),
 ) {
     configureSerialization()
     configureHttpPlugins()
@@ -195,5 +214,6 @@ fun Application.configureHttp(
         serverNotificationService = serverNotificationService,
         directMessageService = directMessageService,
         eventService = eventService,
+        gameService = gameService,
     )
 }

@@ -309,4 +309,60 @@ class ChatPushNotifierTest {
         assertEquals("bob-token", fake.sent.single().token)
         assertTrue(notifications.stored().isEmpty())
     }
+
+    @Test
+    fun `friend request and accepted inbox rows persist when push is disabled`() = runBlocking {
+        val notifications = InMemoryServerNotificationRepository()
+        val fake = FakePushSender(enabled = false)
+        val offline = notifier(fake, notificationService = notificationService(notifications))
+
+        offline.notifyFriendRequest(targetUserId = 2L, actorName = "alice", actorId = 1L)
+        offline.notifyFriendAccepted(targetUserId = 1L, actorName = "bob", actorId = 2L)
+
+        assertTrue(fake.sent.isEmpty())
+        val requestRow = notifications.containedIn(2L).single()
+        assertEquals(NotificationType.FRIEND_REQUEST, requestRow.type)
+        assertEquals("Заявка в друзья", requestRow.title)
+        assertEquals("alice хочет добавить вас в друзья", requestRow.body)
+        assertEquals(1L, requestRow.actorId)
+        assertEquals("alice", requestRow.actorName)
+        assertTrue(
+            requestRow.routeId == null && requestRow.routeTitle == null && requestRow.inviteCode == null,
+        )
+        assertTrue(notifications.containedIn(1L).size == 1)
+
+        val acceptedRow = notifications.containedIn(1L).single()
+        assertEquals(NotificationType.FRIEND_ACCEPTED, acceptedRow.type)
+        assertEquals("Заявка принята", acceptedRow.title)
+        assertEquals("bob принял(а) вашу заявку в друзья", acceptedRow.body)
+        assertEquals(2L, acceptedRow.actorId)
+        assertEquals("bob", acceptedRow.actorName)
+        assertTrue(acceptedRow.routeId == null && acceptedRow.routeTitle == null)
+    }
+
+    @Test
+    fun `friend request push title and body exactly match the inbox row`() = runBlocking {
+        repository.upsertToken(2L, "bob-token", "RUSTORE")
+        repository.upsertToken(1L, "alice-token", "RUSTORE")
+        val notifications = InMemoryServerNotificationRepository()
+        val fake = FakePushSender()
+        val notifier = notifier(fake, notificationService = notificationService(notifications))
+
+        notifier.notifyFriendRequest(targetUserId = 2L, actorName = "alice", actorId = 1L)
+        notifier.notifyFriendAccepted(targetUserId = 1L, actorName = "bob", actorId = 2L)
+
+        val requestPush = fake.sent.first { it.token == "bob-token" }
+        val requestRow = notifications.containedIn(2L).single()
+        assertEquals("Заявка в друзья", requestPush.title)
+        assertEquals("alice хочет добавить вас в друзья", requestPush.body)
+        assertEquals(requestRow.title, requestPush.title)
+        assertEquals(requestRow.body, requestPush.body)
+
+        val acceptedPush = fake.sent.first { it.token == "alice-token" }
+        val acceptedRow = notifications.containedIn(1L).single()
+        assertEquals("Заявка принята", acceptedPush.title)
+        assertEquals("bob принял(а) вашу заявку в друзья", acceptedPush.body)
+        assertEquals(acceptedRow.title, acceptedPush.title)
+        assertEquals(acceptedRow.body, acceptedPush.body)
+    }
 }

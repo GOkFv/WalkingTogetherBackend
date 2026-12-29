@@ -268,15 +268,20 @@ class ChatPushNotifier(
         }
     }
 
-    fun dispatchFriendRequest(targetUserId: Long, actorName: String?): Job {
-        if (!pushSender.enabled) return Job()
+    /**
+     * Friend request to one user. The inbox row is persisted before any push
+     * check (same optional-service seam as the other events), so a disabled push
+     * or a recipient without a token still gets the notification.
+     */
+    fun dispatchFriendRequest(
+        targetUserId: Long,
+        actorName: String?,
+        actorId: Long? = null,
+    ): Job {
+        if (notificationService == null && !pushSender.enabled) return Job()
         return scope.launch {
             try {
-                notifyFriendEvent(
-                    targetUserId = targetUserId,
-                    titleText = "Заявка в друзья",
-                    bodyText = "${actorName?.trim()?.takeIf { it.isNotEmpty() } ?: "Пользователь"} хочет добавить вас в друзья",
-                )
+                notifyFriendRequest(targetUserId, actorName, actorId)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -285,21 +290,61 @@ class ChatPushNotifier(
         }
     }
 
-    fun dispatchFriendAccepted(targetUserId: Long, actorName: String?): Job {
-        if (!pushSender.enabled) return Job()
+    suspend fun notifyFriendRequest(targetUserId: Long, actorName: String?, actorId: Long? = null) {
+        val notifications = notificationService
+        if (notifications == null && !pushSender.enabled) return
+        if (notifications != null) {
+            try {
+                notifications.recordFriendRequest(targetUserId, actorId, actorName)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log.warn("Friend request notification persistence to {} failed", targetUserId, e)
+            }
+        }
+        if (!pushSender.enabled) return
+        notifyFriendEvent(
+            targetUserId = targetUserId,
+            titleText = ServerNotificationService.FRIEND_REQUEST_TITLE,
+            bodyText = ServerNotificationService.friendRequestBody(actorName),
+        )
+    }
+
+    fun dispatchFriendAccepted(
+        targetUserId: Long,
+        actorName: String?,
+        actorId: Long? = null,
+    ): Job {
+        if (notificationService == null && !pushSender.enabled) return Job()
         return scope.launch {
             try {
-                notifyFriendEvent(
-                    targetUserId = targetUserId,
-                    titleText = "Заявка принята",
-                    bodyText = "${actorName?.trim()?.takeIf { it.isNotEmpty() } ?: "Пользователь"} принял(а) вашу заявку в друзья",
-                )
+                notifyFriendAccepted(targetUserId, actorName, actorId)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 log.warn("Friend accepted push to {} failed", targetUserId, e)
             }
         }
+    }
+
+    suspend fun notifyFriendAccepted(targetUserId: Long, actorName: String?, actorId: Long? = null) {
+        val notifications = notificationService
+        if (notifications == null && !pushSender.enabled) return
+        if (notifications != null) {
+            try {
+                notifications.recordFriendAccepted(targetUserId, actorId, actorName)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log.warn("Friend accepted notification persistence to {} failed", targetUserId, e)
+            }
+        }
+        if (!pushSender.enabled) return
+        notifyFriendEvent(
+            targetUserId = targetUserId,
+            titleText = ServerNotificationService.FRIEND_ACCEPTED_TITLE,
+            bodyText = ServerNotificationService.friendAcceptedBody(actorName),
+        )
     }
 
     /**
