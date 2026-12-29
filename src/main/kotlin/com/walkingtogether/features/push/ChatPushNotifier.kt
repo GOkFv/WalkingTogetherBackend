@@ -106,11 +106,20 @@ class ChatPushNotifier(
         actorId: Long,
         title: String,
         body: String,
+        recipientIds: Set<Long>? = null,
+        routeTitleOverride: String? = null,
     ): Job {
         if (!pushSender.enabled) return Job()
         return scope.launch {
             try {
-                notifyRouteEvent(routeId, actorId, title, body)
+                notifyRouteEvent(
+                    routeId = routeId,
+                    actorId = actorId,
+                    title = title,
+                    body = body,
+                    recipientIds = recipientIds,
+                    routeTitleOverride = routeTitleOverride,
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -124,17 +133,19 @@ class ChatPushNotifier(
         actorId: Long,
         title: String,
         body: String,
+        recipientIds: Set<Long>? = null,
+        routeTitleOverride: String? = null,
     ) {
         if (!pushSender.enabled) return
         // Unlike chat messages, route membership events have no WebSocket fan-out.
         // Push them even to online users: besides the system notification, the
         // Android receiver stores them in the in-app notification center.
-        val recipients = routeAudience(routeId) - actorId
+        val recipients = recipientIds ?: (routeAudience(routeId) - actorId)
         if (recipients.isEmpty()) return
         val tokens = repository.tokensForUsers(recipients)
             .filter { it.platform.equals(PUSH_PLATFORM, ignoreCase = true) }
         if (tokens.isEmpty()) return
-        val routeTitle = routeTitle(routeId)
+        val routeTitle = routeTitleOverride ?: routeTitle(routeId)
         val pushTitle = PushText.title(title)
         val pushBody = PushText.body(composeBody(routeTitle, body))
         val clickAction = chatDeepLink(routeId, routeTitle)
@@ -143,6 +154,11 @@ class ChatPushNotifier(
                 .awaitAll()
         }
     }
+
+    /** Snapshot helpers for events (route deletion) that must be dispatched after the route disappears. */
+    suspend fun routeAudienceFor(routeId: Long): Set<Long> = routeAudience(routeId)
+
+    suspend fun routeTitleFor(routeId: Long): String? = routeTitle(routeId)
 
     /** Targeted friend invitation for a route; only [recipientIds] receive it. */
     fun dispatchFriendInvite(

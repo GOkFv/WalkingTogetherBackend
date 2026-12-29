@@ -44,7 +44,18 @@ fun Route.participantRoutes(
 
         delete {
             val userId = call.requireUserId()
-            call.respond(participantService.leave(userId, call.requirePathId()))
+            val id = call.requirePathId()
+            val member = participantService.participants(id).items.firstOrNull { it.userId == userId }
+            val response = participantService.leave(userId, id)
+            if (member != null) {
+                chatPushNotifier?.dispatchRouteEvent(
+                    routeId = id,
+                    actorId = userId,
+                    title = "Участник вышел",
+                    body = "${member.userName} покинул маршрут",
+                )
+            }
+            call.respond(response)
         }
     }
 

@@ -134,7 +134,7 @@ fun Application.configureRouting(
         // MVP simplification: every domain endpoint requires a valid JWT.
         route("/api/v1") {
             authenticate("auth-jwt") {
-                routeRoutes(routeService, footRouteService, liveLocationService)
+                routeRoutes(routeService, footRouteService, liveLocationService, chatPushNotifier)
                 routeSocialRoutes()
                 communityRouteRoutes()
                 friendRoutes(actualFriendService, profileService, inviteService, chatPushNotifier)

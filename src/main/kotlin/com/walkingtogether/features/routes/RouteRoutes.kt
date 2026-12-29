@@ -12,6 +12,7 @@ import com.walkingtogether.features.routes.models.CreateRouteRequest
 import com.walkingtogether.features.routes.models.RoutePreviewRequest
 import com.walkingtogether.features.routes.models.ReplaceRoutePointsRequest
 import com.walkingtogether.features.routes.models.UpdateRouteRequest
+import com.walkingtogether.features.push.ChatPushNotifier
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.call
 import io.ktor.server.response.respond
@@ -30,6 +31,7 @@ fun Route.routeRoutes(
     routeService: RouteService,
     footRouteService: OsrmFootRouteService? = null,
     liveLocationService: RouteLiveLocationService? = null,
+    chatPushNotifier: ChatPushNotifier? = null,
 ) {
     route("/routes") {
 
@@ -77,14 +79,28 @@ fun Route.routeRoutes(
             val userId = call.requireUserId()
             val id = call.requirePathId()
             val request = call.receiveJson<UpdateRouteRequest>()
-            call.respond(routeService.update(userId, id, request))
+            val updated = routeService.update(userId, id, request)
+            chatPushNotifier?.dispatchRouteEvent(
+                routeId = id,
+                actorId = userId,
+                title = "Маршрут изменён",
+                body = "Детали маршрута обновлены",
+            )
+            call.respond(updated)
         }
 
         put("/{id}/points") {
             val userId = call.requireUserId()
             val id = call.requirePathId()
             val request = call.receiveJson<ReplaceRoutePointsRequest>()
-            call.respond(routeService.replacePoints(userId, id, request))
+            val updated = routeService.replacePoints(userId, id, request)
+            chatPushNotifier?.dispatchRouteEvent(
+                routeId = id,
+                actorId = userId,
+                title = "Маршрут изменён",
+                body = "Точки маршрута обновлены",
+            )
+            call.respond(updated)
         }
 
         post("/{id}/finish") {
@@ -109,7 +125,20 @@ fun Route.routeRoutes(
 
         delete("/{id}") {
             val userId = call.requireUserId()
-            routeService.delete(userId, call.requirePathId())
+            val id = call.requirePathId()
+            // Resolve the audience/title before the soft delete: the chat
+            // repository excludes deleted routes from both lookups.
+            val audience = chatPushNotifier?.routeAudienceFor(id)
+            val routeTitle = chatPushNotifier?.routeTitleFor(id)
+            routeService.delete(userId, id)
+            chatPushNotifier?.dispatchRouteEvent(
+                routeId = id,
+                actorId = userId,
+                title = "Маршрут отменён",
+                body = "Маршрут отменён",
+                recipientIds = audience?.minus(userId),
+                routeTitleOverride = routeTitle,
+            )
             call.respond(HttpStatusCode.NoContent)
         }
     }

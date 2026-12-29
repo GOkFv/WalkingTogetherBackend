@@ -16,6 +16,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.post
+import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
@@ -155,5 +156,52 @@ class ChatPushIntegrationTest {
         val bobTokens = client.get("/api/v1/push/tokens") { bearer(bobToken) }
         assertEquals(HttpStatusCode.OK, bobTokens.status, bobTokens.bodyAsText())
         assertEquals(0, jsonOf(bobTokens.bodyAsText()).number("count"))
+    }
+
+    @Test
+    fun `route update and cancellation push other participants`() = testApplication {
+        installApp()
+        pushTokenRepository.upsertToken(1L, "alice-device", "RUSTORE")
+        pushTokenRepository.upsertToken(2L, "bob-device", "RUSTORE")
+
+        val routeId = client.createRoute()
+        client.join(routeId, bobToken)
+        fakeSender.awaitSent(1)
+
+        val update = client.put("/api/v1/routes/$routeId") {
+            bearer(aliceToken)
+            contentType(ContentType.Application.Json)
+            setBody("""{"title":"Прогулка у канала"}""")
+        }
+        assertEquals(HttpStatusCode.OK, update.status, update.bodyAsText())
+        val updatePush = fakeSender.awaitSent(2).last()
+        assertEquals("bob-device", updatePush.token)
+        assertTrue(updatePush.title.contains("Маршрут изменён"))
+        assertTrue(updatePush.body.contains("Детали маршрута обновлены"))
+
+        val deleted = client.delete("/api/v1/routes/$routeId") { bearer(aliceToken) }
+        assertEquals(HttpStatusCode.NoContent, deleted.status, deleted.bodyAsText())
+        val cancelPush = fakeSender.awaitSent(3).last()
+        assertEquals("bob-device", cancelPush.token)
+        assertTrue(cancelPush.title.contains("Маршрут отменён"))
+        assertTrue(cancelPush.body.contains("Маршрут отменён"))
+    }
+
+    @Test
+    fun `leaving a route pushes the owner`() = testApplication {
+        installApp()
+        pushTokenRepository.upsertToken(1L, "alice-device", "RUSTORE")
+        pushTokenRepository.upsertToken(2L, "bob-device", "RUSTORE")
+
+        val routeId = client.createRoute()
+        client.join(routeId, bobToken)
+        fakeSender.awaitSent(1)
+
+        val leave = client.delete("/api/v1/routes/$routeId/join") { bearer(bobToken) }
+        assertEquals(HttpStatusCode.OK, leave.status, leave.bodyAsText())
+        val leavePush = fakeSender.awaitSent(2).last()
+        assertEquals("alice-device", leavePush.token)
+        assertTrue(leavePush.title.contains("Участник вышел"))
+        assertTrue(leavePush.body.contains("bob покинул маршрут"))
     }
 }
