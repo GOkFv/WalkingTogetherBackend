@@ -216,7 +216,7 @@ class CommunityRouteService(
             }
             val routes = allRoutes.filter {
                 it.id in routeIds &&
-                    (regionId.isNullOrBlank() || it.regionId == regionId) &&
+                    matchesCommunityRegion(it.regionId, regionId) &&
                     (followedIds == null || it.creatorId in followedIds) &&
                     (normalizedType == null || it.type.equals(normalizedType, ignoreCase = true)) &&
                     (normalizedDifficulty == null || it.difficulty.equals(normalizedDifficulty, ignoreCase = true)) &&
@@ -269,7 +269,22 @@ class CommunityRouteService(
                 items = sorted.map { it.summary }.take(safeLimit),
                 total = sorted.size,
             )
-        }
+    }
+}
+
+private const val LEGACY_COMMUNITY_REGION_ID = "SPB_LO"
+
+/**
+ * Community routes published before the profile region was synced have no
+ * `regionId`. For the main SPB agglomeration keep them in the regional catalog
+ * (same legacy fallback as "Find companions"); otherwise a user's published
+ * route is visible only in "My routes" and never in the community catalog.
+ */
+internal fun matchesCommunityRegion(routeRegionId: String?, requestedRegionId: String?): Boolean {
+    if (requestedRegionId.isNullOrBlank()) return true
+    if (routeRegionId == requestedRegionId) return true
+    return routeRegionId == null &&
+        requestedRegionId.equals(LEGACY_COMMUNITY_REGION_ID, ignoreCase = true)
 }
 
 fun Route.communityRouteRoutes(service: CommunityRouteService = CommunityRouteService()) {
