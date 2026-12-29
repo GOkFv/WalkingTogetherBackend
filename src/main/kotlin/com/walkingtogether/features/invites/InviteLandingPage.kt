@@ -8,14 +8,21 @@ import io.ktor.server.application.call
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 
 /**
  * Public short invite link: `GET /i/{code}` (registered OUTSIDE `auth-jwt`).
  *
  * The page only renders the invite's public preview fields (route title, creator
- * name, code) and a `walktogether://invite/{code}` button. Invalid, expired,
- * exhausted or unknown codes render a friendly 404 HTML page. The authenticated
- * JSON endpoint `GET /api/v1/invites/{code}` is unchanged.
+ * name, code) and a `walktogether://invite/{code}` button plus a RuStore install
+ * link. If the app is not installed, the button falls back to the official
+ * RuStore page (JS on Android Chrome uses an intent URL with RuStore as
+ * `browser_fallback_url`; other browsers use a visibility-guarded timer). Without
+ * JS the custom-scheme link and the "Установить из RuStore" link still work as
+ * plain anchors. Invalid, expired, exhausted or unknown codes render a friendly
+ * 404 HTML page. The authenticated JSON endpoint `GET /api/v1/invites/{code}` is
+ * unchanged.
  */
 fun Route.inviteLandingRoutes(inviteService: InviteService) {
     get("/i/{code}") {
@@ -42,6 +49,9 @@ fun Route.inviteLandingRoutes(inviteService: InviteService) {
 
 private val INVITE_HTML_CONTENT_TYPE = ContentType.parse("text/html; charset=utf-8")
 
+/** Official RuStore page for the app: opens RuStore or its web storefront. */
+internal const val RUSTORE_APP_URL = "https://www.rustore.ru/catalog/app/com.yakov.spbwalker"
+
 /** HTML-escapes text/attribute values; the landing page never echoes raw user input. */
 internal fun escapeHtml(raw: String): String = buildString(raw.length + 16) {
     for (ch in raw) {
@@ -62,6 +72,14 @@ internal fun renderInviteLandingHtml(preview: InvitePreviewResponse): String {
     val creator = escapeHtml(preview.creatorName)
     val code = escapeHtml(preview.code)
     val deepLink = escapeHtml("walktogether://invite/${preview.code}")
+    val rustoreUrl = escapeHtml(RUSTORE_APP_URL)
+    // Android Chrome intent URL: launch the app if installed, otherwise hand the
+    // user straight to the official RuStore page via browser_fallback_url.
+    val intentLink = escapeHtml(
+        "intent://invite/${preview.code}#Intent;scheme=walktogether;" +
+            "package=com.yakov.spbwalker;S.browser_fallback_url=" +
+            URLEncoder.encode(RUSTORE_APP_URL, StandardCharsets.UTF_8) + ";end",
+    )
     val ogTitle = escapeHtml("Приглашение в маршрут «${preview.routeTitle}»")
     val ogDescription = escapeHtml(
         "${preview.creatorName} приглашает в маршрут «${preview.routeTitle}». Код: ${preview.code}",
@@ -112,6 +130,14 @@ internal fun renderInviteLandingHtml(preview: InvitePreviewResponse): String {
               font-size: 17px; font-weight: 700; box-shadow: 0 6px 16px rgba(242, 140, 40, 0.35);
             }
             .open:active { background: #D97716; }
+            .store {
+              display: block; width: 100%; margin-top: 12px; padding: 13px 18px;
+              border-radius: 14px; background: #FFFFFF; color: #C96512;
+              text-decoration: none; font-size: 15px; font-weight: 700;
+              border: 2px solid #F28C28;
+            }
+            .store:active { background: #FFF1E2; }
+            .store-hint { margin: 12px 0 0; font-size: 12px; line-height: 1.5; color: #8A8A8A; }
             .code-box {
               margin: 20px 0 14px; padding: 12px; border-radius: 12px;
               background: #FFF8F1; border: 1px dashed #F2B37A;
@@ -129,7 +155,9 @@ internal fun renderInviteLandingHtml(preview: InvitePreviewResponse): String {
               <h1>$title</h1>
               <p class="creator"><b>$creator</b> приглашает в маршрут</p>
               <p class="lead">Откройте приглашение в приложении и присоединяйтесь к прогулке.</p>
-              <a class="open" href="$deepLink">Открыть в Walk Together</a>
+              <a class="open" id="open-app" href="$deepLink" data-code="$code" data-store="$rustoreUrl" data-intent="$intentLink">Открыть в Walk Together</a>
+              <a class="store" href="$rustoreUrl" rel="noopener">Установить из RuStore</a>
+              <p class="store-hint">Если приложение ещё не установлено, откроется RuStore.</p>
               <div class="code-box">
                 <span class="code-label">Код приглашения</span>
                 <span class="code">$code</span>
@@ -137,6 +165,53 @@ internal fun renderInviteLandingHtml(preview: InvitePreviewResponse): String {
               <p class="hint">Код можно ввести в приложении вручную: <b>«Люди → Найти спутников → Ввести код»</b>.</p>
               <div class="footer">Walk Together · прогулки вместе</div>
             </main>
+            <script>
+            (function () {
+              var openLink = document.getElementById('open-app');
+              if (!openLink) return;
+              var storeUrl = openLink.getAttribute('data-store');
+              if (!storeUrl) return;
+              var code = openLink.getAttribute('data-code') || '';
+              var deepLink = openLink.getAttribute('href') || ('walktogether://invite/' + encodeURIComponent(code));
+              // Android Chrome understands intent:// and can hand the user to
+              // RuStore itself via browser_fallback_url when the app is missing.
+              // The full intent URL (with RuStore fallback) is built server-side.
+              var intentLink = openLink.getAttribute('data-intent') || '';
+              var isAndroid = /Android/i.test(navigator.userAgent || '');
+              var FALLBACK_DELAY_MS = 2000;
+              var appOpened = false;
+              var fallbackTimer = null;
+              function markOpened() {
+                appOpened = true;
+                if (fallbackTimer) {
+                  window.clearTimeout(fallbackTimer);
+                  fallbackTimer = null;
+                }
+              }
+              // The page becomes hidden/leaves when the app actually opens: do not
+              // send that user to the store in that case.
+              document.addEventListener('visibilitychange', function () {
+                if (document.hidden || document.visibilityState === 'hidden') markOpened();
+              });
+              window.addEventListener('pagehide', markOpened);
+              openLink.addEventListener('click', function (event) {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+                appOpened = false;
+                if (fallbackTimer) window.clearTimeout(fallbackTimer);
+                var target = (isAndroid && intentLink) ? intentLink : deepLink;
+                fallbackTimer = window.setTimeout(function () {
+                  fallbackTimer = null;
+                  // Still visible after the attempt => the app did not open:
+                  // continue to the official RuStore page (or its web storefront).
+                  if (!appOpened && !document.hidden && document.visibilityState !== 'hidden') {
+                    window.location.href = storeUrl;
+                  }
+                }, FALLBACK_DELAY_MS);
+                window.location.href = target;
+              });
+            })();
+            </script>
             </body>
             </html>
             """.trimIndent(),

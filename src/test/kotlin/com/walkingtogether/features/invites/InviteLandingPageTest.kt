@@ -102,7 +102,12 @@ class InviteLandingPageTest {
         assertTrue(html.contains("<title>"), "title tag missing")
 
         // Route title and creator name are HTML-escaped, never raw.
-        assertFalse(html.contains("<script>"), "raw script tag leaked")
+        assertFalse(html.contains("<script>alert"), "raw title script leaked")
+        assertEquals(
+            1,
+            Regex("<script").findAll(html).count(),
+            "only the RuStore fallback script may be present",
+        )
         assertTrue(html.contains("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;"), "escaped title missing")
         assertTrue(html.contains("&amp; &quot;кавычки&quot; &#39;тест&#39;"), "escaped quotes missing")
         assertTrue(html.contains("alice &amp; &lt;b&gt;"), "creator name not escaped")
@@ -112,6 +117,42 @@ class InviteLandingPageTest {
         assertEquals(HttpStatusCode.OK, jsonPreview.status, jsonPreview.bodyAsText())
         assertEquals(nastyTitle, jsonOf(jsonPreview.bodyAsText()).text("routeTitle"))
         assertEquals(HttpStatusCode.Unauthorized, client.get("/api/v1/invites/$code").status)
+    }
+
+    @Test
+    fun `valid invite page has RuStore fallback links and guarded JS`() = testApplication {
+        installApp()
+        val code = client.createInvite()
+        val html = client.get("/i/$code").bodyAsText()
+
+        // Non-JS links: primary custom scheme + visible RuStore install button.
+        assertTrue(html.contains("id=\"open-app\""), "primary link id missing")
+        assertTrue(html.contains("href=\"walktogether://invite/$code\""), "deep link href missing")
+        assertTrue(html.contains("data-code=\"$code\""), "invite code data attribute missing")
+        assertTrue(html.contains("data-store=\"$RUSTORE_APP_URL\""), "store data attribute missing")
+        assertTrue(html.contains("href=\"$RUSTORE_APP_URL\""), "RuStore fallback href missing")
+        assertTrue(html.contains("Установить из RuStore"), "RuStore install button missing")
+        assertTrue(html.contains("Открыть в Walk Together"), "primary button label missing")
+
+        // Android Chrome intent URL: custom scheme + package + RuStore browser fallback.
+        val encodedStore = "https%3A%2F%2Fwww.rustore.ru%2Fcatalog%2Fapp%2Fcom.yakov.spbwalker"
+        assertTrue(
+            html.contains(
+                "intent://invite/$code#Intent;scheme=walktogether;package=com.yakov.spbwalker;" +
+                    "S.browser_fallback_url=$encodedStore;end",
+            ),
+            "Android intent fallback missing",
+        )
+        assertTrue(html.contains("data-intent=\"intent://invite/$code#Intent;"), "intent data attribute missing")
+        assertTrue(html.contains("var intentLink = openLink.getAttribute('data-intent') || '';"))
+
+        // JS only redirects when the page is still visible after the app-open attempt.
+        assertTrue(html.contains("visibilitychange"), "visibilitychange guard missing")
+        assertTrue(html.contains("pagehide"), "pagehide guard missing")
+        assertTrue(html.contains("if (document.hidden || document.visibilityState === 'hidden') markOpened();"))
+        assertTrue(html.contains("FALLBACK_DELAY_MS = 2000"), "fallback delay missing")
+        assertTrue(html.contains("if (!appOpened && !document.hidden && document.visibilityState !== 'hidden')"))
+        assertTrue(html.contains("window.location.href = storeUrl"), "RuStore navigation missing")
     }
 
     @Test
@@ -125,6 +166,10 @@ class InviteLandingPageTest {
         assertTrue(unknownHtml.contains("Приглашение не найдено"))
         assertTrue(unknownHtml.contains("<!DOCTYPE html>"))
         assertFalse(unknownHtml.contains("walktogether://invite/"))
+        // The 404 page stays a plain friendly page: no app launch / store redirect.
+        assertFalse(unknownHtml.contains("intent://"))
+        assertFalse(unknownHtml.contains("Установить из RuStore"))
+        assertFalse(unknownHtml.contains("visibilitychange"))
 
         // Expired invite.
         val expiredCode = client.createInvite()

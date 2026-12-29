@@ -371,7 +371,7 @@ Header: `Authorization: Bearer JWT_TOKEN`
 GET /i/Y8BBAKV5 -> 200 text/html; charset=utf-8
 ```
 
-* Активный инвайт → мобильная orange/white страница: экранированные название маршрута и имя создателя, код, кнопка «Открыть в Walk Together» на `walktogether://invite/<CODE>`, подсказка «Люди → Найти спутников → Ввести код», OpenGraph/title-теги. Никаких приватных данных, кроме title/creator/code.
+* Активный инвайт → мобильная orange/white страница: экранированные название маршрута и имя создателя, код, кнопка «Открыть в Walk Together» на `walktogether://invite/<CODE>`, кнопка «Установить из RuStore» (`https://www.rustore.ru/catalog/app/com.yakov.spbwalker`), подсказка «Люди → Найти спутников → Ввести код», OpenGraph/title-теги. Никаких приватных данных, кроме title/creator/code. Если приложение не установлено, после нажатия «Открыть в Walk Together» открывается RuStore: на Android Chrome через `intent://…;S.browser_fallback_url=…;end`, в остальных браузерах — по таймеру 2 с; `visibilitychange`/`pagehide` отменяют переход, если приложение всё же открылось. Без JS обе ссылки работают как обычные анкоры.
 * Неизвестный/истёкший/исчерпанный/удалённый инвайт → дружелюбная HTML-страница со статусом `404`. JSON-эндпоинт `GET /api/v1/invites/{code}` остался прежним (JWT).
 
 > Игра «Погоня за монстрами» удалена из продукта: эндпоинтов `/api/v1/game`, игровых кода/ресурсов/тестов больше нет. Миграция `V33__game.sql` остаётся в истории Flyway, а `V34__remove_game.sql` удаляет таблицы `game_bots`, `game_sessions`, `user_game_stats` и все игровые данные.

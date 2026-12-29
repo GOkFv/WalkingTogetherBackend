@@ -66,7 +66,7 @@ private data class RouteGeometry(
     val firstPoint: Pair<Double, Double>?,
 )
 
-private data class CatalogEntry(
+internal data class CatalogEntry(
     val summary: RouteSummaryDto,
     val createdAt: OffsetDateTime,
     val nearDistanceKm: Double?,
@@ -254,17 +254,7 @@ class CommunityRouteService(
                     nearDistanceKm = nearDistance,
                 )
             }
-            val sorted = when (sortMode) {
-                "new" -> enriched.sortedByDescending { it.createdAt }
-                "popular" -> enriched.sortedByDescending {
-                    it.summary.likeCount * 3 + it.summary.completionCount * 2 + it.summary.commentCount
-                }
-                "distance" -> enriched.sortedWith(
-                    compareBy<CatalogEntry> { it.nearDistanceKm ?: Double.MAX_VALUE }
-                        .thenByDescending { it.createdAt }
-                )
-                else -> enriched
-            }
+            val sorted = enriched.sortedWith(communityCatalogComparator(sortMode))
             CommunityRoutesResponse(
                 items = sorted.map { it.summary }.take(safeLimit),
                 total = sorted.size,
@@ -273,6 +263,31 @@ class CommunityRouteService(
 }
 
 private const val LEGACY_COMMUNITY_REGION_ID = "SPB_LO"
+
+/**
+ * Ordering for the community catalog (the "Маршруты"/"Обзор" tab).
+ *
+ * Default (sort missing, blank or unknown) and `new` are identical: newest first
+ * by creation date/time, with `routeId DESC` as a deterministic tie-break for
+ * routes created in the same instant. `popular` and `distance` keep the same
+ * deterministic fallback chain after their primary key.
+ */
+internal fun communityCatalogComparator(sortMode: String?): Comparator<CatalogEntry> {
+    val newestFirst = compareByDescending<CatalogEntry> { it.createdAt }
+        .thenByDescending { it.summary.id }
+    return when (sortMode?.trim()?.lowercase()) {
+        "popular" -> compareByDescending<CatalogEntry> {
+            it.summary.likeCount * 3 + it.summary.completionCount * 2 + it.summary.commentCount
+        }.thenByDescending { it.createdAt }.thenByDescending { it.summary.id }
+
+        "distance" -> compareBy<CatalogEntry> { it.nearDistanceKm ?: Double.MAX_VALUE }
+            .thenByDescending { it.createdAt }
+            .thenByDescending { it.summary.id }
+
+        // "new", missing and unknown values all mean "newest first".
+        else -> newestFirst
+    }
+}
 
 /**
  * Community routes published before the profile region was synced have no
