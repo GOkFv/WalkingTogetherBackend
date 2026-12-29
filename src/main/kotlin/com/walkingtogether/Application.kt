@@ -14,6 +14,9 @@ import com.walkingtogether.features.invites.InviteService
 import com.walkingtogether.features.media.ExposedMediaRepository
 import com.walkingtogether.features.media.MediaService
 import com.walkingtogether.features.media.MediaStorage
+import com.walkingtogether.features.messages.DirectMessageService
+import com.walkingtogether.features.notifications.ServerNotificationService
+import com.walkingtogether.features.events.EventService
 import com.walkingtogether.features.participants.ExposedParticipantRepository
 import com.walkingtogether.features.participants.ParticipantService
 import com.walkingtogether.features.profile.ExposedProfileRepository
@@ -90,6 +93,7 @@ fun Application.module() {
         routeRepository = ExposedRouteRepository(),
         walkRepository = ExposedWalkRepository(),
     )
+    val serverNotificationService = ServerNotificationService()
 
     // Optional: blank OSRM_URL keeps map matching disabled (503 -> client keeps
     // its smoothed track). The OSRM container is internal-only and uses foot.
@@ -107,6 +111,7 @@ fun Application.module() {
         pushSender = pushSender,
         mediaService = mediaService,
         footRouteService = OsrmFootRouteService(config.osrmUrl),
+        serverNotificationService = serverNotificationService,
     )
 }
 
@@ -137,12 +142,16 @@ fun Application.configureHttp(
     pushTokenRepository: PushTokenRepository = ExposedPushTokenRepository(),
     pushSender: PushSender = NoopPushSender(),
     pushTokenService: PushTokenService = PushTokenService(pushTokenRepository),
+    // Optional durable notification inbox. The real server passes an Exposed-backed
+    // service; tests without it stay database-free (route events then only push).
+    serverNotificationService: ServerNotificationService? = null,
     chatPushNotifier: ChatPushNotifier = ChatPushNotifier(
         repository = pushTokenRepository,
         pushSender = pushSender,
         routeAudience = chatService::routeAudience,
         routeTitle = chatService::routeTitle,
         isUserOnline = { chatHub.isUserOnline(it) },
+        notificationService = serverNotificationService,
     ),
     mediaService: MediaService = MediaService(
         repository = ExposedMediaRepository(),
@@ -158,6 +167,8 @@ fun Application.configureHttp(
         emailSender = defaultEmailSender(),
     ),
     safetyService: SafetyService = SafetyService(),
+    directMessageService: DirectMessageService = DirectMessageService(),
+    eventService: EventService = EventService(),
 ) {
     configureSerialization()
     configureHttpPlugins()
@@ -181,5 +192,8 @@ fun Application.configureHttp(
         profileService = profileService,
         emailService = emailService,
         safetyService = safetyService,
+        serverNotificationService = serverNotificationService,
+        directMessageService = directMessageService,
+        eventService = eventService,
     )
 }

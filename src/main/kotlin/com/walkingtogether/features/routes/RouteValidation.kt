@@ -88,8 +88,8 @@ object RouteValidation {
 
     const val MAX_POINTS = 500
     const val MIN_PARTICIPANTS = 1
-    const val MAX_PARTICIPANTS = 100
-    const val DEFAULT_MAX_PARTICIPANTS = 10
+    const val MAX_PARTICIPANTS = 10_000
+    const val DEFAULT_MAX_PARTICIPANTS = 10_000
     const val DEFAULT_TYPE = "walking"
     const val DEFAULT_DIFFICULTY = "easy"
     const val DEFAULT_KIND = "mid"

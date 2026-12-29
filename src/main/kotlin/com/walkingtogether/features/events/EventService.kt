@@ -54,8 +54,14 @@ class EventService(
         if (nextOccurrence(details.record, now()) == null) {
             throw NotFoundException("Событие уже завершилось")
         }
-        repository.join(eventId, userId, now())
-        detailOrThrow(eventId, userId)
+        when (repository.join(eventId, userId, now())) {
+            is EventJoinResult.Joined -> detailOrThrow(eventId, userId)
+            EventJoinResult.Full -> throw ConflictException(
+                "Событие заполнено: максимум ${details.record.maxParticipants} участников",
+                "event_full",
+            )
+            EventJoinResult.NotFound -> throw NotFoundException("Событие не найдено")
+        }
     }
 
     suspend fun leave(userId: Long, eventId: Long): EventDto = withContext(ioDispatcher) {
@@ -114,6 +120,7 @@ class EventService(
         durationMinutes = record.durationMinutes,
         recurrence = record.recurrence,
         recurrenceUntil = record.recurrenceUntil?.toString(),
+        maxParticipants = record.maxParticipants,
         participantsCount = participantsCount,
         joined = joined,
         isCreator = record.creatorId == viewerId,

@@ -30,6 +30,7 @@ object EventsTable : LongIdTable("events", "id") {
     val durationMinutes = integer("duration_minutes").default(120)
     val recurrence = varchar("recurrence", 16).default("NONE")
     val recurrenceUntil = timestampWithTimeZone("recurrence_until").nullable()
+    val maxParticipants = integer("max_participants").default(10_000)
     val createdAt = timestampWithTimeZone("created_at")
     val updatedAt = timestampWithTimeZone("updated_at")
     val canceledAt = timestampWithTimeZone("canceled_at").nullable()
@@ -54,6 +55,7 @@ data class EventRecord(
     val durationMinutes: Int,
     val recurrence: String,
     val recurrenceUntil: OffsetDateTime?,
+    val maxParticipants: Int,
 )
 
 data class EventDetails(
@@ -62,6 +64,13 @@ data class EventDetails(
     val participantsCount: Int,
     val joined: Boolean,
 )
+
+/** Outcome of an atomic join: existing participants stay idempotent even when full. */
+sealed interface EventJoinResult {
+    data class Joined(val created: Boolean) : EventJoinResult
+    data object Full : EventJoinResult
+    data object NotFound : EventJoinResult
+}
 
 interface EventRepository {
     suspend fun create(
@@ -72,7 +81,7 @@ interface EventRepository {
 
     suspend fun listActive(viewerId: Long): List<EventDetails>
     suspend fun get(eventId: Long, viewerId: Long): EventDetails?
-    suspend fun join(eventId: Long, userId: Long, now: OffsetDateTime): Boolean
+    suspend fun join(eventId: Long, userId: Long, now: OffsetDateTime): EventJoinResult
     suspend fun leave(eventId: Long, userId: Long): Boolean
     suspend fun cancel(eventId: Long, creatorId: Long, now: OffsetDateTime): Boolean
     suspend fun countActiveByCreator(creatorId: Long, now: OffsetDateTime): Int
@@ -96,6 +105,7 @@ class ExposedEventRepository : EventRepository {
             it[durationMinutes] = event.durationMinutes
             it[recurrence] = event.recurrence
             it[recurrenceUntil] = event.recurrenceUntil
+            it[maxParticipants] = event.maxParticipants
             it[createdAt] = now
             it[updatedAt] = now
         }.value
@@ -123,13 +133,44 @@ class ExposedEventRepository : EventRepository {
         detailsFor(rows, viewerId).singleOrNull()
     }
 
-    override suspend fun join(eventId: Long, userId: Long, now: OffsetDateTime): Boolean = transaction {
-        EventParticipantsTable.insertIgnore {
-            it[EventParticipantsTable.eventId] = EntityID(eventId, EventsTable)
-            it[EventParticipantsTable.userId] = EntityID(userId, Users)
-            it[joinedAt] = now
-        }.insertedCount > 0
-    }
+    override suspend fun join(eventId: Long, userId: Long, now: OffsetDateTime): EventJoinResult =
+        transaction {
+            // Lock the event row so concurrent joins serialize on the capacity check
+            // (same approach as route join). The creator is already a participant.
+            val event = EventsTable
+                .select(EventsTable.maxParticipants, EventsTable.canceledAt)
+                .where { EventsTable.id eq eventId }
+                .limit(1)
+                .forUpdate()
+                .singleOrNull()
+                ?: return@transaction EventJoinResult.NotFound
+            if (event[EventsTable.canceledAt] != null) return@transaction EventJoinResult.NotFound
+
+            // Checked before capacity so a repeated join by an existing participant
+            // stays an idempotent 200 even when the event is full.
+            val alreadyJoined = EventParticipantsTable.selectAll()
+                .where {
+                    (EventParticipantsTable.eventId eq EntityID(eventId, EventsTable)) and
+                        (EventParticipantsTable.userId eq EntityID(userId, Users))
+                }
+                .limit(1)
+                .any()
+            if (alreadyJoined) return@transaction EventJoinResult.Joined(created = false)
+
+            val count = EventParticipantsTable.selectAll()
+                .where { EventParticipantsTable.eventId eq EntityID(eventId, EventsTable) }
+                .count()
+            if (count >= event[EventsTable.maxParticipants]) {
+                return@transaction EventJoinResult.Full
+            }
+
+            val inserted = EventParticipantsTable.insertIgnore {
+                it[EventParticipantsTable.eventId] = EntityID(eventId, EventsTable)
+                it[EventParticipantsTable.userId] = EntityID(userId, Users)
+                it[joinedAt] = now
+            }.insertedCount > 0
+            EventJoinResult.Joined(created = inserted)
+        }
 
     override suspend fun leave(eventId: Long, userId: Long): Boolean = transaction {
         EventParticipantsTable.deleteWhere {
@@ -202,5 +243,6 @@ class ExposedEventRepository : EventRepository {
         durationMinutes = this[EventsTable.durationMinutes],
         recurrence = this[EventsTable.recurrence],
         recurrenceUntil = this[EventsTable.recurrenceUntil],
+        maxParticipants = this[EventsTable.maxParticipants],
     )
 }

@@ -4,6 +4,8 @@ import com.walkingtogether.core.http.ForbiddenException
 import com.walkingtogether.core.http.NotFoundException
 import com.walkingtogether.core.http.PayloadTooLargeException
 import com.walkingtogether.core.http.ValidationException
+import com.walkingtogether.features.friends.ExposedFriendRepository
+import com.walkingtogether.features.friends.FriendRepository
 import com.walkingtogether.features.media.models.MediaDto
 import com.walkingtogether.features.media.models.MediaListResponse
 import com.walkingtogether.features.routes.RouteRepository
@@ -34,10 +36,15 @@ data class MediaContent(
  * persistence. Blocking filesystem/JDBC work runs on [ioDispatcher].
  *
  * Access rules (MVP):
- *  - `POST` with `routeId`/`walkId`: the route/walk must exist (not deleted) and
- *    belong to the current user (owner only, participants are not allowed).
+ *  - `POST` with `routeId`: the route must be active and the current user its
+ *    owner or participant. `walkId`: the walk must be active and owned by the
+ *    current user.
+ *  - `POST` with `peerId`: a direct-chat photo. Only `kind=PHOTO`, the current
+ *    user and the peer must be friends; stored with `direct_peer_id` and no
+ *    route/walk link. The peer may read the content, nobody else.
  *  - listing/content/delete: only the media owner; other users get 403, missing
- *    or soft-deleted media is 404.
+ *    or soft-deleted media is 404. Content additionally allows the direct-chat
+ *    peer (`direct_peer_id`) and existing route members for route media.
  */
 class MediaService(
     private val repository: MediaRepository,
@@ -45,6 +52,7 @@ class MediaService(
     private val routeRepository: RouteRepository,
     private val walkRepository: WalkRepository,
     private val participantRepository: ParticipantRepository = ExposedParticipantRepository(),
+    private val friendRepository: FriendRepository = ExposedFriendRepository(),
     private val limits: MediaLimits = MediaLimits(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val clock: () -> OffsetDateTime = { OffsetDateTime.now(ZoneOffset.UTC) },
@@ -124,6 +132,7 @@ class MediaService(
                             userId = userId,
                             routeId = parsed.routeId,
                             walkId = parsed.walkId,
+                            directPeerId = parsed.peerId,
                             kind = parsed.kind,
                             storagePath = relativePath,
                             mimeType = parsed.mimeType,
@@ -158,7 +167,9 @@ class MediaService(
         val record = repository.findActiveById(id) ?: throw mediaNotFound()
         if (record.userId != userId) {
             val routeId = record.routeId
-            val allowed = if (routeId != null) {
+            // A direct-chat photo is readable by its recipient; route media keeps
+            // the existing route-member rule. Plain media stays owner-only.
+            val allowed = record.directPeerId == userId || if (routeId != null) {
                 val route = routeRepository.findActiveById(routeId)
                 route != null && (route.creatorId == userId ||
                     participantRepository.listParticipants(routeId).any { it.userId == userId })
@@ -209,6 +220,13 @@ class MediaService(
             val walk = walkRepository.findActiveById(walkId) ?: throw NotFoundException("Walk not found")
             if (walk.userId != userId) {
                 throw ForbiddenException("Only the walk owner can attach media to this walk")
+            }
+        }
+        parsed.peerId?.let { peerId ->
+            // Direct-chat photos: only friends, never self, and never mixed with
+            // route/walk attachment (MediaValidation enforces the latter).
+            if (peerId == userId || !friendRepository.areFriends(userId, peerId)) {
+                throw ForbiddenException("Only friends can receive direct photos")
             }
         }
     }

@@ -16,6 +16,7 @@ class InMemoryMediaRepository : MediaRepository {
             userId = media.userId,
             routeId = media.routeId,
             walkId = media.walkId,
+            directPeerId = media.directPeerId,
             kind = media.kind,
             storagePath = media.storagePath,
             mimeType = media.mimeType,
@@ -34,6 +35,8 @@ class InMemoryMediaRepository : MediaRepository {
     override suspend fun listByUser(userId: Long, routeId: Long?, walkId: Long?): List<MediaRecord> =
         records.values
             .filter { it.userId == userId && it.id !in deletedIds }
+            // Direct-chat photos stay out of the regular media library.
+            .filter { it.directPeerId == null }
             .filter { routeId == null || it.routeId == routeId }
             .filter { walkId == null || it.walkId == walkId }
             .sortedByDescending { it.id }

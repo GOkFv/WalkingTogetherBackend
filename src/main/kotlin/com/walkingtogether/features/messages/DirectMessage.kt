@@ -9,6 +9,9 @@ import com.walkingtogether.core.http.requireUserId
 import com.walkingtogether.features.auth.table.Users
 import com.walkingtogether.features.friends.ExposedFriendRepository
 import com.walkingtogether.features.friends.FriendRepository
+import com.walkingtogether.features.media.ExposedMediaRepository
+import com.walkingtogether.features.media.MediaRepository
+import com.walkingtogether.features.media.MediaValidation
 import com.walkingtogether.features.profile.ProfileService
 import com.walkingtogether.features.push.ChatPushNotifier
 import io.ktor.http.HttpStatusCode
@@ -38,7 +41,11 @@ import java.time.OffsetDateTime
 import java.time.ZoneOffset
 
 @Serializable
-data class SendDirectMessageRequest(val text: String = "")
+data class SendDirectMessageRequest(
+    val text: String = "",
+    /** Local media content path `/api/v1/media/{id}/content` of a direct-chat photo. */
+    val imageUrl: String? = null,
+)
 
 @Serializable
 data class DirectMessageDto(
@@ -47,6 +54,7 @@ data class DirectMessageDto(
     val recipientId: Long,
     val text: String,
     val createdAt: String,
+    val imageUrl: String? = null,
 )
 
 @Serializable
@@ -59,13 +67,19 @@ object DirectMessagesTable : LongIdTable("direct_messages", "id") {
     val senderId = reference("sender_id", Users, onDelete = ReferenceOption.CASCADE)
     val recipientId = reference("recipient_id", Users, onDelete = ReferenceOption.CASCADE)
     val body = varchar("body", 2000)
+    val imageUrl = varchar("image_url", 500).nullable()
     val createdAt = timestampWithTimeZone("created_at")
     val readAt = timestampWithTimeZone("read_at").nullable()
 }
 
 interface DirectMessageRepository {
     suspend fun list(userId: Long, otherUserId: Long, afterId: Long?): List<DirectMessageDto>
-    suspend fun create(senderId: Long, recipientId: Long, text: String): DirectMessageDto
+    suspend fun create(
+        senderId: Long,
+        recipientId: Long,
+        text: String,
+        imageUrl: String? = null,
+    ): DirectMessageDto
     suspend fun markRead(userId: Long, otherUserId: Long, now: OffsetDateTime): Int
 }
 
@@ -89,12 +103,18 @@ class ExposedDirectMessageRepository : DirectMessageRepository {
             }
         }
 
-    override suspend fun create(senderId: Long, recipientId: Long, text: String): DirectMessageDto =
+    override suspend fun create(
+        senderId: Long,
+        recipientId: Long,
+        text: String,
+        imageUrl: String?,
+    ): DirectMessageDto =
         transaction {
             DirectMessagesTable.insertAndGetId {
                 it[DirectMessagesTable.senderId] = EntityID(senderId, Users)
                 it[DirectMessagesTable.recipientId] = EntityID(recipientId, Users)
                 it[body] = text
+                it[DirectMessagesTable.imageUrl] = imageUrl
                 it[createdAt] = OffsetDateTime.now(ZoneOffset.UTC)
             }.value.let { id ->
                 DirectMessagesTable.selectAll().where { DirectMessagesTable.id eq id }
@@ -125,12 +145,14 @@ class ExposedDirectMessageRepository : DirectMessageRepository {
         recipientId = this[DirectMessagesTable.recipientId].value,
         text = this[DirectMessagesTable.body],
         createdAt = this[DirectMessagesTable.createdAt].toString(),
+        imageUrl = this[DirectMessagesTable.imageUrl],
     )
 }
 
 class DirectMessageService(
     private val repository: DirectMessageRepository = ExposedDirectMessageRepository(),
     private val friendRepository: FriendRepository = ExposedFriendRepository(),
+    private val mediaRepository: MediaRepository = ExposedMediaRepository(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     suspend fun list(userId: Long, otherUserId: Long, afterId: Long?): DirectMessagesResponse =
@@ -139,13 +161,32 @@ class DirectMessageService(
             DirectMessagesResponse(repository.list(userId, otherUserId, afterId))
         }
 
-    suspend fun send(userId: Long, otherUserId: Long, rawText: String): DirectMessageDto =
+    /**
+     * Sends a direct message with text, an image, or both. [rawImageUrl] must be a
+     * local media content path of a PHOTO uploaded by the sender specifically for
+     * [otherUserId] (`user_media.direct_peer_id`); anything else is rejected.
+     */
+    suspend fun send(
+        userId: Long,
+        otherUserId: Long,
+        rawText: String,
+        rawImageUrl: String? = null,
+    ): DirectMessageDto =
         withContext(ioDispatcher) {
             requireFriend(userId, otherUserId)
             val text = rawText.trim()
-            if (text.isEmpty()) throw ValidationException("Сообщение не может быть пустым")
+            val imageUrl = rawImageUrl?.trim()?.takeIf { it.isNotEmpty() }
+            if (text.isEmpty() && imageUrl == null) {
+                throw ValidationException("Сообщение не может быть пустым")
+            }
             if (text.length > MAX_MESSAGE_LENGTH) throw ValidationException("Сообщение слишком длинное")
-            repository.create(userId, otherUserId, text)
+            if (imageUrl != null) {
+                if (imageUrl.length > MAX_IMAGE_URL_LENGTH) {
+                    throw ValidationException("Ссылка на изображение слишком длинная")
+                }
+                validateImage(userId, otherUserId, imageUrl)
+            }
+            repository.create(userId, otherUserId, text, imageUrl)
         }
 
     suspend fun markRead(userId: Long, otherUserId: Long): MarkDirectMessagesReadResponse =
@@ -163,8 +204,25 @@ class DirectMessageService(
         }
     }
 
+    private suspend fun validateImage(senderId: Long, recipientId: Long, imageUrl: String) {
+        val mediaId = MEDIA_CONTENT_PATH.matchEntire(imageUrl)?.groupValues?.get(1)?.toLongOrNull()
+            ?: throw ValidationException("imageUrl должен быть локальным путём /api/v1/media/{id}/content")
+        val media = mediaRepository.findActiveById(mediaId)
+            ?: throw ValidationException("Изображение не найдено")
+        if (media.kind != MediaValidation.KIND_PHOTO) {
+            throw ValidationException("В личном сообщении можно отправить только фото")
+        }
+        if (media.userId != senderId || media.directPeerId != recipientId) {
+            throw ForbiddenException("Изображение недоступно для этого получателя")
+        }
+    }
+
     private companion object {
         const val MAX_MESSAGE_LENGTH = 2000
+        const val MAX_IMAGE_URL_LENGTH = 500
+
+        /** Local media content path only: the image must live in our own media storage. */
+        val MEDIA_CONTENT_PATH = Regex("^/api/v1/media/([1-9][0-9]{0,18})/content$")
     }
 }
 
@@ -183,8 +241,10 @@ fun Route.directMessageRoutes(
             val userId = call.requireUserId()
             val otherId = call.requirePathId()
             val request = call.receiveJson<SendDirectMessageRequest>()
-            val message = service.send(userId, otherId, request.text)
+            val message = service.send(userId, otherId, request.text, request.imageUrl)
             val actorName = runCatching { profileService.getProfile(userId).username }.getOrNull()
+            // The notifier maps an empty text (image-only message) to the `📷 Фото`
+            // preview for both the inbox body and the push body.
             chatPushNotifier?.dispatchDirectMessage(otherId, userId, actorName, message.text)
             call.respond(HttpStatusCode.Created, message)
         }

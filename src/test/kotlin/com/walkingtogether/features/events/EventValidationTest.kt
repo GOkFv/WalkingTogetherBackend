@@ -31,6 +31,22 @@ class EventValidationTest {
         assertEquals("Кафе в центре", event.locationName)
         assertEquals("NONE", event.recurrence)
         assertEquals(120, event.durationMinutes)
+        assertEquals(10_000, event.maxParticipants)
+    }
+
+    @Test
+    fun `max participants defaults to 10000 and is validated between 1 and 10000`() {
+        assertEquals(10_000, EventValidation.DEFAULT_MAX_PARTICIPANTS)
+        assertEquals(
+            10_000,
+            EventValidation.validate(request().copy(maxParticipants = 10_000), now).maxParticipants,
+        )
+        assertEquals(1, EventValidation.validate(request().copy(maxParticipants = 1), now).maxParticipants)
+        listOf(0, -1, 10_001).forEach { invalid ->
+            assertFailsWith<ValidationException> {
+                EventValidation.validate(request().copy(maxParticipants = invalid), now)
+            }
+        }
     }
 
     @Test

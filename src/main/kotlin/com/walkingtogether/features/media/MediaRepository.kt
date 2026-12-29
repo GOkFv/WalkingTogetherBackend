@@ -26,6 +26,8 @@ data class MediaRecord(
     val userId: Long,
     val routeId: Long?,
     val walkId: Long?,
+    /** Direct-chat recipient; null for route/walk/plain media. */
+    val directPeerId: Long? = null,
     val kind: String,
     val storagePath: String,
     val mimeType: String?,
@@ -40,6 +42,7 @@ data class NewMedia(
     val userId: Long,
     val routeId: Long?,
     val walkId: Long?,
+    val directPeerId: Long? = null,
     val kind: String,
     val storagePath: String,
     val mimeType: String?,
@@ -75,6 +78,7 @@ class ExposedMediaRepository : MediaRepository {
                 it[userId] = EntityID(media.userId, Users)
                 it[routeId] = media.routeId?.let { routeId -> EntityID(routeId, RoutesTable) }
                 it[walkId] = media.walkId?.let { walkId -> EntityID(walkId, WalksTable) }
+                it[directPeerId] = media.directPeerId?.let { peerId -> EntityID(peerId, Users) }
                 it[kind] = media.kind
                 it[storagePath] = media.storagePath
                 it[mimeType] = media.mimeType
@@ -99,7 +103,10 @@ class ExposedMediaRepository : MediaRepository {
             UserMediaTable.selectAll()
                 .where {
                     var condition = (UserMediaTable.userId eq EntityID(userId, Users)) and
-                        UserMediaTable.deletedAt.isNull()
+                        UserMediaTable.deletedAt.isNull() and
+                        // Direct-chat photos belong to the conversation, not to the
+                        // regular route/walk/plain media library.
+                        UserMediaTable.directPeerId.isNull()
                     routeId?.let { condition = condition and (UserMediaTable.routeId eq EntityID(it, RoutesTable)) }
                     walkId?.let { condition = condition and (UserMediaTable.walkId eq EntityID(it, WalksTable)) }
                     condition
@@ -130,6 +137,7 @@ class ExposedMediaRepository : MediaRepository {
         userId = this[UserMediaTable.userId].value,
         routeId = this[UserMediaTable.routeId]?.value,
         walkId = this[UserMediaTable.walkId]?.value,
+        directPeerId = this[UserMediaTable.directPeerId]?.value,
         kind = this[UserMediaTable.kind],
         storagePath = this[UserMediaTable.storagePath],
         mimeType = this[UserMediaTable.mimeType],

@@ -25,7 +25,8 @@ import io.ktor.server.routing.route
  *
  * Upload is `multipart/form-data`: `file` (required), `kind` (optional PHOTO/VIDEO,
  * inferred from the file MIME type when omitted), optional `routeId`, `walkId`,
- * `latitude`, `longitude`. The file is streamed to disk and never buffered whole.
+ * `peerId` (direct-chat photo recipient), `latitude`, `longitude`. The file is
+ * streamed to disk and never buffered whole.
  */
 fun Route.mediaRoutes(mediaService: MediaService) {
     route("/media") {
@@ -107,7 +108,7 @@ fun Route.mediaRoutes(mediaService: MediaService) {
 }
 
 private const val FILE_FIELD = "file"
-private val ALLOWED_FIELDS = setOf("kind", "routeId", "walkId", "latitude", "longitude")
+private val ALLOWED_FIELDS = setOf("kind", "routeId", "walkId", "peerId", "latitude", "longitude")
 private const val MAX_FIELD_VALUE_LENGTH = 1024
 private const val MAX_MULTIPART_PART_BYTES =
     MediaLimits.DEFAULT_VIDEO_MAX_BYTES + 64L * 1024

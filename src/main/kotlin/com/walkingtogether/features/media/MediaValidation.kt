@@ -41,6 +41,8 @@ data class ParsedMediaUpload(
     val walkId: Long?,
     val latitude: Double?,
     val longitude: Double?,
+    /** Direct-message recipient for a chat photo; null for regular media. */
+    val peerId: Long? = null,
 )
 
 /**
@@ -120,6 +122,15 @@ object MediaValidation {
 
         val routeId = parseOptionalId("routeId", fields["routeId"])
         val walkId = parseOptionalId("walkId", fields["walkId"])
+        val peerId = parseOptionalId("peerId", fields["peerId"])
+        if (peerId != null) {
+            if (kind != KIND_PHOTO) {
+                throw ValidationException("Field 'peerId' is only allowed for kind PHOTO")
+            }
+            if (routeId != null || walkId != null) {
+                throw ValidationException("Field 'peerId' cannot be combined with 'routeId' or 'walkId'")
+            }
+        }
         val latitude = parseOptionalCoordinate("latitude", fields["latitude"], -90.0, 90.0)
         val longitude = parseOptionalCoordinate("longitude", fields["longitude"], -180.0, 180.0)
         if ((latitude == null) != (longitude == null)) {
@@ -134,6 +145,7 @@ object MediaValidation {
             walkId = walkId,
             latitude = latitude,
             longitude = longitude,
+            peerId = peerId,
         )
     }
 

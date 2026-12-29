@@ -32,7 +32,7 @@ class RouteValidationTest {
         assertEquals("Прогулка", route.title)
         assertEquals("walking", route.type)
         assertEquals("easy", route.difficulty)
-        assertEquals(10, route.maxParticipants)
+        assertEquals(10_000, route.maxParticipants)
         assertEquals(ZoneOffset.ofHours(3), route.startsAt?.offset)
         assertEquals(listOf(0, 1), route.points.map { it.seq })
         assertEquals(listOf("start", "mid"), route.points.map { it.kind })
@@ -48,17 +48,19 @@ class RouteValidationTest {
     }
 
     @Test
-    fun `max participants must be between 1 and 100`() {
+    fun `max participants must be between 1 and 10000`() {
         assertFailsWith<ValidationException> {
             RouteValidation.validateCreate(CreateRouteRequest(title = "ok", maxParticipants = 0))
         }
         assertFailsWith<ValidationException> {
-            RouteValidation.validateCreate(CreateRouteRequest(title = "ok", maxParticipants = 101))
+            RouteValidation.validateCreate(CreateRouteRequest(title = "ok", maxParticipants = 10_001))
         }
         assertEquals(
-            100,
-            RouteValidation.validateCreate(CreateRouteRequest(title = "ok", maxParticipants = 100)).maxParticipants,
+            10_000,
+            RouteValidation.validateCreate(CreateRouteRequest(title = "ok", maxParticipants = 10_000)).maxParticipants,
         )
+        assertEquals(RouteValidation.MAX_PARTICIPANTS, 10_000)
+        assertEquals(RouteValidation.DEFAULT_MAX_PARTICIPANTS, 10_000)
     }
 
     @Test

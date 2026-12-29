@@ -15,6 +15,8 @@ data class CreateEventRequest(
     /** NONE (one-off) or WEEKLY. */
     val recurrence: String = "NONE",
     val recurrenceUntil: String? = null,
+    /** Capacity 1..10000; omitted/null means the 10000 default. */
+    val maxParticipants: Int? = null,
 )
 
 @Serializable
@@ -34,6 +36,7 @@ data class EventDto(
     val durationMinutes: Int,
     val recurrence: String,
     val recurrenceUntil: String? = null,
+    val maxParticipants: Int,
     val participantsCount: Int,
     val joined: Boolean,
     val isCreator: Boolean,

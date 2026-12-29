@@ -12,6 +12,7 @@ import com.walkingtogether.features.routes.models.CreateRouteRequest
 import com.walkingtogether.features.routes.models.RoutePreviewRequest
 import com.walkingtogether.features.routes.models.ReplaceRoutePointsRequest
 import com.walkingtogether.features.routes.models.UpdateRouteRequest
+import com.walkingtogether.features.notifications.NotificationType
 import com.walkingtogether.features.push.ChatPushNotifier
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.call
@@ -85,6 +86,7 @@ fun Route.routeRoutes(
                 actorId = userId,
                 title = "Маршрут изменён",
                 body = "Детали маршрута обновлены",
+                type = NotificationType.ROUTE_UPDATED,
             )
             call.respond(updated)
         }
@@ -99,6 +101,7 @@ fun Route.routeRoutes(
                 actorId = userId,
                 title = "Маршрут изменён",
                 body = "Точки маршрута обновлены",
+                type = NotificationType.ROUTE_UPDATED,
             )
             call.respond(updated)
         }
@@ -138,6 +141,7 @@ fun Route.routeRoutes(
                 body = "Маршрут отменён",
                 recipientIds = audience?.minus(userId),
                 routeTitleOverride = routeTitle,
+                type = NotificationType.ROUTE_CANCELLED,
             )
             call.respond(HttpStatusCode.NoContent)
         }

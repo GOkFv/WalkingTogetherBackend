@@ -25,6 +25,7 @@ object InputValidation {
     const val MAX_STATUS_LENGTH = 16
     const val MAX_MODE_LENGTH = 16
     const val MAX_ACCURACY_METERS = 100_000.0
+    const val MAX_PARTICIPANTS = 10_000
 
     private val LOWER_TOKEN = Regex("^[a-z0-9][a-z0-9_-]*$")
     private val UPPER_TOKEN = Regex("^[A-Z0-9][A-Z0-9_-]*$")
@@ -113,7 +114,9 @@ object InputValidation {
     }
 
     fun maxParticipants(value: Int): Int {
-        if (value < 1 || value > 100) throw ValidationException("maxParticipants must be between 1 and 100")
+        if (value < 1 || value > MAX_PARTICIPANTS) {
+            throw ValidationException("maxParticipants must be between 1 and $MAX_PARTICIPANTS")
+        }
         return value
     }
 

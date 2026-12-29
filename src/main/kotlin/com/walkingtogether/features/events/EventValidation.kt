@@ -1,6 +1,7 @@
 package com.walkingtogether.features.events
 
 import com.walkingtogether.core.http.ValidationException
+import com.walkingtogether.core.validation.InputValidation
 import java.time.Duration
 import java.time.OffsetDateTime
 
@@ -14,6 +15,7 @@ data class ValidatedEvent(
     val durationMinutes: Int,
     val recurrence: String,
     val recurrenceUntil: OffsetDateTime?,
+    val maxParticipants: Int,
 )
 
 /**
@@ -24,6 +26,7 @@ object EventValidation {
     const val MAX_ACTIVE_PER_USER = 20
     const val RECURRENCE_NONE = "NONE"
     const val RECURRENCE_WEEKLY = "WEEKLY"
+    const val DEFAULT_MAX_PARTICIPANTS = InputValidation.MAX_PARTICIPANTS
 
     fun validate(request: CreateEventRequest, now: OffsetDateTime): ValidatedEvent {
         val title = request.title.trim()
@@ -71,6 +74,9 @@ object EventValidation {
         if (request.durationMinutes !in 15..1440) {
             throw ValidationException("Длительность события должна быть от 15 минут до 24 часов")
         }
+        val maxParticipants = InputValidation.maxParticipants(
+            request.maxParticipants ?: DEFAULT_MAX_PARTICIPANTS,
+        )
         if (EventRecurrence.nextOccurrence(startsAt, recurrence, until, request.durationMinutes, now) == null) {
             throw ValidationException("У события нет будущих повторений")
         }
@@ -84,6 +90,7 @@ object EventValidation {
             durationMinutes = request.durationMinutes,
             recurrence = recurrence,
             recurrenceUntil = until,
+            maxParticipants = maxParticipants,
         )
     }
 

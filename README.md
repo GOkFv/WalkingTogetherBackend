@@ -255,6 +255,17 @@ Header: `Authorization: Bearer JWT_TOKEN`
 | POST | `/api/v1/routes/{id}/invites` | создать инвайт (только владелец; идемпотентно) |
 | GET | `/api/v1/invites/{code}` | превью инвайта |
 | POST | `/api/v1/invites/{code}/accept` | принять инвайт (идемпотентно) |
+| GET | `/api/v1/notifications` | inbox текущего пользователя (`afterId`, `limit` 1..200, default 100; по возрастанию `id`) |
+| POST | `/api/v1/notifications/read` | отметить свои уведомления прочитанными (`{"ids":[...]}` → `{"marked":N}`) |
+| GET | `/api/v1/direct-messages/{otherUserId}` | личные сообщения с другом (`afterId`; `items`) |
+| POST | `/api/v1/direct-messages/{otherUserId}` | отправить текст и/или фото (`{text?, imageUrl?}`) |
+| POST | `/api/v1/direct-messages/{otherUserId}/read` | отметить личные сообщения прочитанными |
+| GET | `/api/v1/events` | события (`limit`) |
+| POST | `/api/v1/events` | создать событие (`maxParticipants` 1..10000, default 10000) |
+| GET | `/api/v1/events/{id}` | событие (создатель считается участником) |
+| POST | `/api/v1/events/{id}/join` | вступить (полно → `409 event_full`; повторный join участника идемпотентен) |
+| POST | `/api/v1/events/{id}/leave` | выйти (создатель не может покинуть событие) |
+| DELETE | `/api/v1/events/{id}` | отменить событие (только создатель) |
 | POST | `/api/v1/walks` | начать прогулку |
 | GET | `/api/v1/walks` | история своих прогулок |
 | PATCH | `/api/v1/walks/{id}` | изменить `title` прогулки (владелец) |
@@ -264,9 +275,9 @@ Header: `Authorization: Bearer JWT_TOKEN`
 | GET | `/api/v1/walks/{id}/track-points` | точки трека прогулки для истории (владелец) |
 | GET | `/api/v1/walks/{id}/quality` | диагностика GPS-трека: путь, скорость, разрывы, точность (владелец) |
 | GET | `/api/v1/walks/{id}/matched-track` | дорожная геометрия трека через OSRM foot (владелец; 503 если OSRM недоступен) |
-| POST | `/api/v1/media` | загрузить фото/видео (multipart; только владелец маршрута/прогулки) |
-| GET | `/api/v1/media` | свои медиа (`routeId`, `walkId` — фильтры) |
-| GET | `/api/v1/media/{id}/content` | содержимое файла (только владелец) |
+| POST | `/api/v1/media` | загрузить фото/видео (multipart; `routeId`/`walkId`/`peerId`; `peerId` — только PHOTO для друга, без route/walk) |
+| GET | `/api/v1/media` | свои медиа (`routeId`, `walkId` — фильтры; фото личного чата не входят) |
+| GET | `/api/v1/media/{id}/content` | владелец, участник маршрута (route-медиа) или `direct_peer_id` (фото личного чата) |
 | DELETE | `/api/v1/media/{id}` | soft delete медиа + удалить файл (только владелец) |
 
 Чужой ресурс → `403`, отсутствующий → `404`, невалидные поля → `400` JSON.
@@ -322,6 +333,36 @@ Header: `Authorization: Bearer JWT_TOKEN`
 ```
 
 `currentParticipants` читается из `routes` после операции (его пересчитывают триггеры), поэтому ответы всегда отражают состояние БД. Повторный join не создаёт дубль; лимит мест → `409 route_full`.
+
+Лимит участников маршрута и события — 1..10000; по умолчанию 10000 (V31 меняет только DB DEFAULT для `routes`, уже сохранённые значения не трогает; у событий колонка `max_participants` появилась в V31). Создатель события сразу считается участником; при заполнении новый участник получает `409 event_full`, повторный join существующего — `200`.
+
+Серверный inbox уведомлений (JWT; fallback, когда RuStore push недоступен/выключен):
+
+```json
+// GET /api/v1/notifications?afterId=0&limit=100 -> 200
+{"items":[{"id":123,"type":"DIRECT_MESSAGE","title":"Новое сообщение","body":"Anna: Привет",
+  "actorId":53,"actorName":"Anna","routeId":78,"routeTitle":"Весенняя прогулка","inviteCode":"ABC123",
+  "createdAt":"2026-12-29T16:00:00Z","read":false}]}
+
+// POST /api/v1/notifications/read  {"ids":[123]} -> 200
+{"marked":1}
+```
+
+* `afterId` отсутствует/0 → последние `limit` уведомлений (в ответе по возрастанию `id`); `afterId > 0` → только `id > afterId` по возрастанию. `limit` 1..200, default 100.
+* `POST /notifications/read` меняет только строки текущего пользователя; неизвестные/чужие id игнорируются, `ids: []` → `marked: 0`. Отдельного decline-эндпоинта нет: отказ от инвайта = отметить уведомление прочитанным.
+* Типы: `DIRECT_MESSAGE` (тело `<actor>: <текст|📷 Фото>`), `ROUTE_UPDATED` (детали/точки), `ROUTE_CANCELLED`, `ROUTE_INVITE` (routeId/routeTitle/inviteCode/actor), `USER_JOINED`, `USER_LEFT`.
+* Строки пишутся в `ChatPushNotifier` до проверок push/токенов: push остаётся best-effort, но уведомление сохраняется даже при выключенном push или отсутствии токена. События маршрута уходят всем получателям кроме актёра; `ROUTE_INVITE` — только выбранным друзьям при `POST /routes/{id}/invite-friends`.
+
+Личные сообщения и фото (только между друзьями):
+
+```json
+// POST /api/v1/media  multipart: file, peerId=2 (kind=PHOTO) -> 201 MediaDto
+// POST /api/v1/direct-messages/2  {"text":"","imageUrl":"/api/v1/media/1/content"} -> 201
+{"id":1,"senderId":1,"recipientId":2,"text":"","createdAt":"2026-12-29T16:00:00Z","imageUrl":"/api/v1/media/1/content"}
+```
+
+* Фото личного чата загружается в `user_media` с `direct_peer_id=peerId` (`route_id`/`walk_id` = NULL), только `kind=PHOTO` и только друг; `GET /media` его не показывает. `GET /media/{id}/content` разрешён владельцу и `direct_peer_id`; `DELETE` — только владельцу.
+* Отправка: `text` (trim, ≤2000) и/или `imageUrl`; `imageUrl` обязан быть локальным `/api/v1/media/{id}/content` фото, загруженного отправителем для этого получателя (`direct_peer_id = otherUserId`), иначе `400`/`403`. Пустой текст + фото → превью и inbox-тело `📷 Фото`.
 
 Чат маршрута (доступен владельцу и участникам):
 

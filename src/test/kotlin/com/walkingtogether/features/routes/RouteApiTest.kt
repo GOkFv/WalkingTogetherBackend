@@ -312,13 +312,39 @@ class RouteApiTest {
     }
 
     @Test
+    fun `routes default to 10000 participants and accept the 10000 maximum`() = testApplication {
+        installApp()
+
+        val defaulted = client.post("/api/v1/routes") {
+            bearer(aliceToken)
+            contentType(ContentType.Application.Json)
+            setBody("""{"title":"Большая прогулка"}""")
+        }
+        assertEquals(HttpStatusCode.Created, defaulted.status, defaulted.bodyAsText())
+        assertEquals(10_000L, jsonOf(defaulted.bodyAsText()).number("maxParticipants"))
+
+        val maxId = client.createSampleRoute(body = """{"title":"Максимум","maxParticipants":10000}""")
+        val fetched = client.get("/api/v1/routes/$maxId") { bearer(aliceToken) }
+        assertEquals(HttpStatusCode.OK, fetched.status, fetched.bodyAsText())
+        assertEquals(10_000L, jsonOf(fetched.bodyAsText()).number("maxParticipants"))
+
+        val tooMany = client.post("/api/v1/routes") {
+            bearer(aliceToken)
+            contentType(ContentType.Application.Json)
+            setBody("""{"title":"Слишком много","maxParticipants":10001}""")
+        }
+        assertEquals(HttpStatusCode.BadRequest, tooMany.status, tooMany.bodyAsText())
+        assertEquals("validation_error", jsonOf(tooMany.bodyAsText()).text("error"))
+    }
+
+    @Test
     fun `invalid payloads return json 400`() = testApplication {
         installApp()
         val invalidBodies = listOf(
             """{"title":""}""",
             """{"title":"${"x".repeat(121)}"}""",
             """{"title":"ok","maxParticipants":0}""",
-            """{"title":"ok","maxParticipants":101}""",
+            """{"title":"ok","maxParticipants":10001}""",
             """{"title":"ok","points":[{"latitude":91,"longitude":37.6}]}""",
             """{"title":"ok","points":[{"latitude":55.7,"longitude":-181}]}""",
             """{"title":"ok","points":[{"seq":-1,"latitude":55.7,"longitude":37.6}]}""",

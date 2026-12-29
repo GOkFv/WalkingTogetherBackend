@@ -1,5 +1,7 @@
 package com.walkingtogether.features.push
 
+import com.walkingtogether.features.notifications.NotificationType
+import com.walkingtogether.features.notifications.ServerNotificationService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -14,12 +16,17 @@ import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 
 /**
- * Sends RuStore push notifications for freshly created chat messages.
+ * Sends RuStore push notifications for freshly created chat messages and route
+ * events, and persists the durable in-app notification inbox.
  *
  * Recipients are the current route audience (owner + `walk_participants`) minus
  * the sender. Each recipient's tokens are looked up at send time, so leaving the
  * route or unregistering a device stops pushes without any cache invalidation.
- * The sender's own devices are **not** notified, unlike the WebSocket fan-out.
+ *
+ * [notificationService] is optional. When present, inbox rows are written
+ * **before** any push configuration/token checks: disabling RuStore push or a
+ * user without a registered device never loses the in-app notification. Push
+ * remains best-effort alongside persistence.
  *
  * [dispatch] runs off the REST handler (`Dispatchers.IO` by default) and swallows
  * every failure: chat storage and the HTTP response never depend on push.
@@ -40,12 +47,17 @@ class ChatPushNotifier(
      * a local notification, so push is skipped for them to avoid duplicates.
      */
     private val isUserOnline: (Long) -> Boolean = { false },
+    /**
+     * Optional durable inbox. Persistence is independent of RuStore push: rows
+     * are recorded even when [pushSender] is disabled or has no tokens.
+     */
+    private val notificationService: ServerNotificationService? = null,
 ) {
 
     private val log = LoggerFactory.getLogger(ChatPushNotifier::class.java)
 
     /**
-     * Fire-and-forget push for one freshly stored message. Returns the [Job] so
+     * Fire-and-forget push for one freshly stored chat message. Returns the [Job] so
      * tests can await it; HTTP handlers ignore the return value.
      */
     fun dispatch(
@@ -98,8 +110,9 @@ class ChatPushNotifier(
     }
 
     /**
-     * Push about a route membership event (join / accepted invite) to the current
-     * audience excluding the actor. Best-effort, same delivery rules as chat pushes.
+     * Route notification (join / leave / update / points / cancellation / accepted
+     * invite) to the current audience excluding the actor. Each recipient gets a
+     * durable inbox row; push is attempted only when enabled and tokens exist.
      */
     fun dispatchRouteEvent(
         routeId: Long,
@@ -108,8 +121,10 @@ class ChatPushNotifier(
         body: String,
         recipientIds: Set<Long>? = null,
         routeTitleOverride: String? = null,
+        type: String = NotificationType.ROUTE_UPDATED,
+        actorName: String? = null,
     ): Job {
-        if (!pushSender.enabled) return Job()
+        if (notificationService == null && !pushSender.enabled) return Job()
         return scope.launch {
             try {
                 notifyRouteEvent(
@@ -119,11 +134,13 @@ class ChatPushNotifier(
                     body = body,
                     recipientIds = recipientIds,
                     routeTitleOverride = routeTitleOverride,
+                    type = type,
+                    actorName = actorName,
                 )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                log.warn("Route event push dispatch for route {} failed", routeId, e)
+                log.warn("Route event dispatch for route {} failed", routeId, e)
             }
         }
     }
@@ -135,20 +152,47 @@ class ChatPushNotifier(
         body: String,
         recipientIds: Set<Long>? = null,
         routeTitleOverride: String? = null,
+        type: String = NotificationType.ROUTE_UPDATED,
+        actorName: String? = null,
     ) {
-        if (!pushSender.enabled) return
+        val notifications = notificationService
+        // Keep the disabled-push no-op cheap when there is no inbox to write.
+        if (notifications == null && !pushSender.enabled) return
         // Unlike chat messages, route membership events have no WebSocket fan-out.
         // Push them even to online users: besides the system notification, the
         // Android receiver stores them in the in-app notification center.
-        val recipients = recipientIds ?: (routeAudience(routeId) - actorId)
+        val recipients = (recipientIds ?: routeAudience(routeId)) - actorId
         if (recipients.isEmpty()) return
+        val resolvedRouteTitle = routeTitleOverride ?: routeTitle(routeId)
+
+        if (notifications != null) {
+            try {
+                notifications.recordRouteEvent(
+                    type = type,
+                    recipientIds = recipients,
+                    actorId = actorId,
+                    actorName = actorName,
+                    routeId = routeId,
+                    routeTitle = resolvedRouteTitle,
+                    title = title,
+                    body = body,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The inbox row is best effort on top of the primary action; a DB
+                // hiccup here must not prevent the (also best-effort) push attempt.
+                log.warn("Route event notification persistence for route {} failed", routeId, e)
+            }
+        }
+
+        if (!pushSender.enabled) return
         val tokens = repository.tokensForUsers(recipients)
             .filter { it.platform.equals(PUSH_PLATFORM, ignoreCase = true) }
         if (tokens.isEmpty()) return
-        val routeTitle = routeTitleOverride ?: routeTitle(routeId)
         val pushTitle = PushText.title(title)
-        val pushBody = PushText.body(composeBody(routeTitle, body))
-        val clickAction = chatDeepLink(routeId, routeTitle)
+        val pushBody = PushText.body(composeBody(resolvedRouteTitle, body))
+        val clickAction = chatDeepLink(routeId, resolvedRouteTitle)
         coroutineScope {
             tokens.map { record -> async { deliver(record, pushTitle, pushBody, clickAction) } }
                 .awaitAll()
@@ -166,15 +210,16 @@ class ChatPushNotifier(
         recipientIds: Set<Long>,
         actorName: String?,
         code: String,
+        actorId: Long? = null,
     ): Job {
-        if (!pushSender.enabled) return Job()
+        if (notificationService == null && !pushSender.enabled) return Job()
         return scope.launch {
             try {
-                notifyFriendInvite(routeId, recipientIds, actorName, code)
+                notifyFriendInvite(routeId, recipientIds, actorName, code, actorId)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                log.warn("Friend invite push dispatch for route {} failed", routeId, e)
+                log.warn("Friend invite dispatch for route {} failed", routeId, e)
             }
         }
     }
@@ -184,20 +229,38 @@ class ChatPushNotifier(
         recipientIds: Set<Long>,
         actorName: String?,
         code: String,
+        actorId: Long? = null,
     ) {
-        if (!pushSender.enabled || recipientIds.isEmpty()) return
+        val notifications = notificationService
+        if (notifications == null && !pushSender.enabled) return
+        if (recipientIds.isEmpty()) return
+        val routeTitle = routeTitle(routeId)
+
+        if (notifications != null) {
+            try {
+                notifications.recordFriendInvite(
+                    recipientIds = recipientIds,
+                    actorId = actorId,
+                    actorName = actorName,
+                    routeId = routeId,
+                    routeTitle = routeTitle,
+                    inviteCode = code,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log.warn("Friend invite notification persistence for route {} failed", routeId, e)
+            }
+        }
+
+        if (!pushSender.enabled) return
         val tokens = repository.tokensForUsers(recipientIds)
             .filter { it.platform.equals(PUSH_PLATFORM, ignoreCase = true) }
         if (tokens.isEmpty()) return
-        val routeTitle = routeTitle(routeId)
-        val title = PushText.title("Приглашение в маршрут")
-        val rawBody = buildString {
-            append(actorName?.trim()?.takeIf { it.isNotEmpty() } ?: "Друг")
-            append(" приглашает в маршрут")
-            if (!routeTitle.isNullOrBlank()) append(" «$routeTitle»")
-            append(". Код: $code")
-        }
-        val body = PushText.body(rawBody)
+        val title = PushText.title(ServerNotificationService.INVITE_TITLE)
+        val body = PushText.body(
+            ServerNotificationService.friendInviteBody(actorName, routeTitle, code),
+        )
         val clickAction = inviteDeepLink(code, routeTitle)
         coroutineScope {
             tokens.map { record -> async { deliver(record, title, body, clickAction) } }
@@ -239,31 +302,68 @@ class ChatPushNotifier(
         }
     }
 
+    /**
+     * Direct message to one user. [text] is the stored message text; an empty
+     * text means an image-only message, whose preview is `📷 Фото`. The inbox
+     * row is persisted before any push check.
+     */
     fun dispatchDirectMessage(
         targetUserId: Long,
         senderId: Long,
         actorName: String?,
         text: String,
     ): Job {
-        if (!pushSender.enabled) return Job()
+        if (notificationService == null && !pushSender.enabled) return Job()
         return scope.launch {
             try {
-                val tokens = repository.tokensForUsers(setOf(targetUserId))
-                    .filter { it.platform.equals(PUSH_PLATFORM, ignoreCase = true) }
-                if (tokens.isEmpty()) return@launch
-                val title = PushText.title("Новое сообщение")
-                val preview = PushText.body("${actorName?.trim()?.takeIf { it.isNotEmpty() } ?: "Друг"}: ${text.trim().take(180)}")
-                val name = URLEncoder.encode(actorName?.trim().orEmpty(), StandardCharsets.UTF_8.name())
-                val clickAction = "walktogether://messages/$senderId?name=$name"
-                coroutineScope {
-                    tokens.map { record -> async { deliver(record, title, preview, clickAction) } }
-                        .awaitAll()
-                }
+                notifyDirectMessage(targetUserId, senderId, actorName, text)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                log.warn("Direct message push to {} failed", targetUserId, e)
+                log.warn("Direct message dispatch to {} failed", targetUserId, e)
             }
+        }
+    }
+
+    /** Persist the inbox row first, then attempt the best-effort RuStore push. */
+    suspend fun notifyDirectMessage(
+        targetUserId: Long,
+        senderId: Long,
+        actorName: String?,
+        text: String,
+    ) {
+        val notifications = notificationService
+        if (notifications == null && !pushSender.enabled) return
+        val content = text.trim().ifEmpty { ServerNotificationService.PHOTO_PREVIEW }
+
+        if (notifications != null) {
+            try {
+                notifications.recordDirectMessage(
+                    recipientId = targetUserId,
+                    actorId = senderId,
+                    actorName = actorName,
+                    preview = content,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log.warn("Direct message notification persistence to {} failed", targetUserId, e)
+            }
+        }
+
+        if (!pushSender.enabled) return
+        val tokens = repository.tokensForUsers(setOf(targetUserId))
+            .filter { it.platform.equals(PUSH_PLATFORM, ignoreCase = true) }
+        if (tokens.isEmpty()) return
+        val title = PushText.title(ServerNotificationService.DIRECT_MESSAGE_TITLE)
+        val preview = PushText.body(
+            ServerNotificationService.directMessageBody(actorName, content.take(180)),
+        )
+        val name = URLEncoder.encode(actorName?.trim().orEmpty(), StandardCharsets.UTF_8.name())
+        val clickAction = "walktogether://messages/$senderId?name=$name"
+        coroutineScope {
+            tokens.map { record -> async { deliver(record, title, preview, clickAction) } }
+                .awaitAll()
         }
     }
 

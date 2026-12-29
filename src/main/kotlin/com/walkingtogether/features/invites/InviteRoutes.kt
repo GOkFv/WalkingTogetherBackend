@@ -4,6 +4,7 @@ import com.walkingtogether.core.http.ValidationException
 import com.walkingtogether.core.http.requirePathId
 import com.walkingtogether.core.http.requireUserId
 import com.walkingtogether.features.invites.models.CreateInviteRequest
+import com.walkingtogether.features.notifications.NotificationType
 import com.walkingtogether.features.push.ChatPushNotifier
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
@@ -49,6 +50,8 @@ fun Route.inviteRoutes(inviteService: InviteService, chatPushNotifier: ChatPushN
                 actorId = userId,
                 title = "Новый участник",
                 body = "${outcome.response.userName} присоединился по приглашению",
+                type = NotificationType.USER_JOINED,
+                actorName = outcome.response.userName,
             )
         }
         call.respond(

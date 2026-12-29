@@ -1,8 +1,26 @@
 package com.walkingtogether.features.integration
 
+import com.walkingtogether.features.events.EventJoinResult
+import com.walkingtogether.features.events.ExposedEventRepository
+import com.walkingtogether.features.events.ValidatedEvent
+import com.walkingtogether.features.media.ExposedMediaRepository
+import com.walkingtogether.features.media.NewMedia
+import com.walkingtogether.features.messages.ExposedDirectMessageRepository
+import com.walkingtogether.features.notifications.ExposedServerNotificationRepository
+import com.walkingtogether.features.notifications.NewServerNotification
+import com.walkingtogether.features.notifications.NotificationType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.runBlocking
 import org.flywaydb.core.Flyway
 import org.junit.Assume.assumeTrue
+import org.jetbrains.exposed.sql.Database
 import java.sql.DriverManager
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
+import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -48,6 +66,7 @@ class PostgresIntegrationTest {
                         "user_follows", "user_privacy_settings",
                         "route_likes", "route_comments", "route_difficulties",
                         "events", "event_participants",
+                        "server_notifications",
                     )
                     assertTrue(
                         tables.containsAll(required),
@@ -58,7 +77,7 @@ class PostgresIntegrationTest {
                     "SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank DESC LIMIT 1"
                 ).use { rs ->
                     assertTrue(rs.next())
-                    assertEquals("28", rs.getString(1))
+                    assertEquals("31", rs.getString(1))
                 }
                 st.executeQuery(
                     "SELECT count(*) FROM flyway_schema_history WHERE success = false"
@@ -75,7 +94,297 @@ class PostgresIntegrationTest {
                     assertTrue(rs.next())
                     assertEquals(3, rs.getInt(1))
                 }
+                // V29: notification inbox columns exist.
+                st.executeQuery(
+                    "SELECT count(*) FROM information_schema.columns " +
+                        "WHERE table_schema='public' AND table_name='server_notifications' AND column_name IN " +
+                        "('user_id','type','title','body','actor_id','actor_name','route_id','route_title'," +
+                        "'invite_code','created_at','read_at')"
+                ).use { rs ->
+                    assertTrue(rs.next())
+                    assertEquals(11, rs.getInt(1))
+                }
+                // V30: direct-message photo link + media peer column.
+                st.executeQuery(
+                    "SELECT count(*) FROM information_schema.columns " +
+                        "WHERE table_schema='public' AND " +
+                        "((table_name='direct_messages' AND column_name='image_url') OR " +
+                        "(table_name='user_media' AND column_name='direct_peer_id'))"
+                ).use { rs ->
+                    assertTrue(rs.next())
+                    assertEquals(2, rs.getInt(1))
+                }
+                // V31: routes keep the 10000 default; events gain a validated capacity column.
+                st.executeQuery(
+                    "SELECT column_default FROM information_schema.columns " +
+                        "WHERE table_schema='public' AND table_name='routes' AND column_name='max_participants'"
+                ).use { rs ->
+                    assertTrue(rs.next())
+                    assertEquals("10000", rs.getString(1))
+                }
+                st.executeQuery(
+                    "SELECT column_default, is_nullable FROM information_schema.columns " +
+                        "WHERE table_schema='public' AND table_name='events' AND column_name='max_participants'"
+                ).use { rs ->
+                    assertTrue(rs.next())
+                    assertEquals("10000", rs.getString(1))
+                    assertEquals("NO", rs.getString(2))
+                }
+                st.executeQuery(
+                    "SELECT count(*) FROM information_schema.table_constraints " +
+                        "WHERE table_schema='public' AND constraint_name='events_max_participants_check'"
+                ).use { rs ->
+                    assertTrue(rs.next())
+                    assertEquals(1, rs.getInt(1))
+                }
             }
         }
     }
+
+    @Test
+    fun `event join enforces capacity atomically and existing participants stay idempotent`() {
+        val url = System.getenv("POSTGRES_TEST_DB_URL")?.trim().orEmpty()
+        assumeTrue("POSTGRES_TEST_DB_URL is not set — skipping PostgreSQL integration test", url.isNotEmpty())
+        val user = System.getenv("POSTGRES_TEST_DB_USER")?.trim().orEmpty()
+        val password = System.getenv("POSTGRES_TEST_DB_PASSWORD").orEmpty()
+
+        Flyway.configure()
+            .dataSource(url, user, password)
+            .locations("classpath:db/migration")
+            .load()
+            .migrate()
+
+        Database.connect(url, driver = "org.postgresql.Driver", user = user, password = password)
+        val now = OffsetDateTime.now(ZoneOffset.UTC)
+        val suffix = UUID.randomUUID().toString().replace("-", "").take(8)
+        val creatorId = insertUser(url, user, password, "event-creator-$suffix")
+        val candidates = (1..6).map { insertUser(url, user, password, "event-joiner-$suffix-$it") }
+        val repository = ExposedEventRepository()
+
+        val eventId = runBlocking {
+            repository.create(
+                creatorId = creatorId,
+                event = ValidatedEvent(
+                    title = "Вместимость $suffix",
+                    description = null,
+                    locationName = null,
+                    latitude = null,
+                    longitude = null,
+                    startsAt = now.plusDays(1),
+                    durationMinutes = 120,
+                    recurrence = "NONE",
+                    recurrenceUntil = null,
+                    maxParticipants = 3,
+                ),
+                now = now,
+            )
+        }
+
+        // Creator already counts: capacity 3 leaves exactly two slots for six
+        // concurrent joiners. Row locking on the event serializes the check+insert,
+        // so no more than two can win regardless of timing.
+        val results = runBlocking {
+            coroutineScope {
+                candidates.map { userId ->
+                    async(Dispatchers.IO) { repository.join(eventId, userId, now) }
+                }.awaitAll()
+            }
+        }
+        assertEquals(2, results.count { it is EventJoinResult.Joined && it.created })
+        assertEquals(4, results.count { it is EventJoinResult.Full })
+        assertEquals(0, results.count { it is EventJoinResult.Joined && !it.created })
+
+        // Full event: an existing participant (the creator) stays idempotent...
+        val creatorRepeat = runBlocking { repository.join(eventId, creatorId, now) }
+        assertTrue(creatorRepeat is EventJoinResult.Joined && !creatorRepeat.created)
+        // ...and so does a joiner who won a slot.
+        val winnerIndex = results.indexOfFirst { it is EventJoinResult.Joined && it.created }
+        val winnerId = candidates[winnerIndex]
+        val winnerRepeat = runBlocking { repository.join(eventId, winnerId, now) }
+        assertTrue(winnerRepeat is EventJoinResult.Joined && !winnerRepeat.created)
+        // A rejected user is not a participant and is rejected again.
+        val loserIndex = results.indexOfFirst { it is EventJoinResult.Full }
+        val loserId = candidates[loserIndex]
+        assertTrue(runBlocking { repository.join(eventId, loserId, now) } is EventJoinResult.Full)
+
+        val details = runBlocking { repository.get(eventId, creatorId) }!!
+        assertEquals(3, details.participantsCount)
+        assertEquals(3, details.record.maxParticipants)
+        assertTrue(details.joined)
+    }
+
+    @Test
+    fun `notification inbox cursor and read flags plus direct media columns round-trip on postgres`() {
+        val url = System.getenv("POSTGRES_TEST_DB_URL")?.trim().orEmpty()
+        assumeTrue("POSTGRES_TEST_DB_URL is not set — skipping PostgreSQL integration test", url.isNotEmpty())
+        val user = System.getenv("POSTGRES_TEST_DB_USER")?.trim().orEmpty()
+        val password = System.getenv("POSTGRES_TEST_DB_PASSWORD").orEmpty()
+
+        Flyway.configure()
+            .dataSource(url, user, password)
+            .locations("classpath:db/migration")
+            .load()
+            .migrate()
+
+        Database.connect(url, driver = "org.postgresql.Driver", user = user, password = password)
+        val now = OffsetDateTime.now(ZoneOffset.UTC)
+        val suffix = UUID.randomUUID().toString().replace("-", "").take(8)
+        val alice = insertUser(url, user, password, "inbox-alice-$suffix")
+        val bob = insertUser(url, user, password, "inbox-bob-$suffix")
+
+        val notifications = ExposedServerNotificationRepository()
+        val inserted = runBlocking {
+            notifications.createAll(
+                listOf(
+                    NewServerNotification(
+                        userId = alice,
+                        type = NotificationType.DIRECT_MESSAGE,
+                        title = "Новое сообщение",
+                        body = "bob: Привет",
+                        actorId = bob,
+                        actorName = "bob",
+                        createdAt = now,
+                    ),
+                    NewServerNotification(
+                        userId = alice,
+                        type = NotificationType.ROUTE_INVITE,
+                        title = "Приглашение в маршрут",
+                        body = "bob приглашает в маршрут «Прогулка». Код: ABC123",
+                        actorId = bob,
+                        actorName = "bob",
+                        routeId = 42L,
+                        routeTitle = "Прогулка",
+                        inviteCode = "ABC123",
+                        createdAt = now.plusSeconds(1),
+                    ),
+                    NewServerNotification(
+                        userId = alice,
+                        type = NotificationType.ROUTE_CANCELLED,
+                        title = "Маршрут отменён",
+                        body = "Маршрут отменён",
+                        actorId = bob,
+                        actorName = "bob",
+                        routeId = 42L,
+                        routeTitle = "Прогулка",
+                        createdAt = now.plusSeconds(2),
+                    ),
+                    NewServerNotification(
+                        userId = bob,
+                        type = NotificationType.DIRECT_MESSAGE,
+                        title = "Новое сообщение",
+                        body = "alice: Привет",
+                        actorId = alice,
+                        actorName = "alice",
+                        createdAt = now.plusSeconds(3),
+                    ),
+                ),
+            )
+        }
+        assertEquals(4, inserted)
+
+        // Latest `limit` for one user, ascending by id; other users' rows are excluded.
+        val allAlice = runBlocking { notifications.list(alice, null, 10) }
+        assertEquals(3, allAlice.size)
+        assertEquals(
+            listOf(
+                NotificationType.DIRECT_MESSAGE,
+                NotificationType.ROUTE_INVITE,
+                NotificationType.ROUTE_CANCELLED,
+            ),
+            allAlice.map { it.type },
+        )
+        assertEquals(allAlice.map { it.id }.sorted(), allAlice.map { it.id })
+        assertTrue(allAlice.none { it.read })
+        val invite = allAlice[1]
+        assertEquals(42L, invite.routeId)
+        assertEquals("Прогулка", invite.routeTitle)
+        assertEquals("ABC123", invite.inviteCode)
+        assertEquals(bob, invite.actorId)
+        assertEquals("bob", invite.actorName)
+        assertEquals("bob: Привет", allAlice[0].body)
+
+        val latestTwo = runBlocking { notifications.list(alice, null, 2) }
+        assertEquals(listOf(allAlice[1].id, allAlice[2].id), latestTwo.map { it.id })
+
+        // afterId cursor: strictly greater ids ascending.
+        val afterFirst = runBlocking { notifications.list(alice, allAlice[0].id, 10) }
+        assertEquals(listOf(allAlice[1].id, allAlice[2].id), afterFirst.map { it.id })
+        assertTrue(runBlocking { notifications.list(alice, allAlice[2].id, 10) }.isEmpty())
+        val afterZero = runBlocking { notifications.list(alice, 0L, 10) }
+        assertEquals(allAlice.map { it.id }, afterZero.map { it.id })
+
+        val bobRows = runBlocking { notifications.list(bob, null, 10) }
+        assertEquals(1, bobRows.size)
+        assertEquals("alice: Привет", bobRows.single().body)
+
+        // Mark-read only touches the current user's unread rows (duplicates/foreign ids ignored).
+        val marked = runBlocking {
+            notifications.markRead(
+                alice,
+                listOf(allAlice[0].id, allAlice[0].id, bobRows.single().id),
+                now.plusSeconds(10),
+            )
+        }
+        assertEquals(1, marked)
+        assertEquals(
+            listOf(true, false, false),
+            runBlocking { notifications.list(alice, null, 10) }.map { it.read },
+        )
+        assertTrue(!runBlocking { notifications.list(bob, null, 10) }.single().read)
+        assertEquals(0, runBlocking { notifications.markRead(alice, listOf(allAlice[0].id), now) })
+        assertEquals(
+            listOf(true, false, false),
+            runBlocking { notifications.list(alice, null, 10) }.map { it.read },
+        )
+
+        // V30: direct-chat media carries direct_peer_id and is hidden from listByUser.
+        val mediaRepository = ExposedMediaRepository()
+        val media = runBlocking {
+            mediaRepository.create(
+                NewMedia(
+                    userId = alice,
+                    routeId = null,
+                    walkId = null,
+                    directPeerId = bob,
+                    kind = "PHOTO",
+                    storagePath = "media-test/${UUID.randomUUID()}.jpg",
+                    mimeType = "image/jpeg",
+                    sizeBytes = 3,
+                    latitude = null,
+                    longitude = null,
+                ),
+            )
+        }
+        assertEquals(bob, media.directPeerId)
+        assertTrue(runBlocking { mediaRepository.listByUser(alice, null, null) }.isEmpty())
+        assertEquals(bob, runBlocking { mediaRepository.findActiveById(media.id) }!!.directPeerId)
+
+        // V30: direct_messages.image_url round-trips for image-only messages.
+        val directMessages = ExposedDirectMessageRepository()
+        val imageUrl = "/api/v1/media/${media.id}/content"
+        val message = runBlocking { directMessages.create(alice, bob, "", imageUrl) }
+        assertEquals(imageUrl, message.imageUrl)
+        assertEquals("", message.text)
+        val listed = runBlocking { directMessages.list(bob, alice, null) }
+        assertEquals(1, listed.size)
+        assertEquals(imageUrl, listed.single().imageUrl)
+        assertEquals(alice, listed.single().senderId)
+    }
+
+    private fun insertUser(url: String, user: String, password: String, name: String): Long =
+        DriverManager.getConnection(url, user, password).use { connection ->
+            connection.prepareStatement(
+                "INSERT INTO users (email, password_hash, username, friend_code) " +
+                    "VALUES (?, ?, ?, ?) RETURNING id"
+            ).use { statement ->
+                statement.setString(1, "$name@example.com")
+                statement.setString(2, "integration-test-not-a-real-hash")
+                statement.setString(3, name.take(50))
+                statement.setString(4, "WT-" + UUID.randomUUID().toString().replace("-", "").take(12).uppercase())
+                statement.executeQuery().use { rs ->
+                    assertTrue(rs.next())
+                    rs.getLong(1)
+                }
+            }
+        }
 }

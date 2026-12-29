@@ -46,6 +46,8 @@ import com.walkingtogether.features.events.EventService
 import com.walkingtogether.features.events.eventRoutes
 import com.walkingtogether.features.messages.DirectMessageService
 import com.walkingtogether.features.messages.directMessageRoutes
+import com.walkingtogether.features.notifications.ServerNotificationService
+import com.walkingtogether.features.notifications.notificationRoutes
 import com.walkingtogether.features.social.SocialService
 import com.walkingtogether.features.social.socialRoutes
 import com.walkingtogether.features.routes.routeSocialRoutes
@@ -89,11 +91,15 @@ fun Application.configureRouting(
     chatService: ChatService = ChatService(ExposedChatRepository()),
     chatHub: ChatHub = ChatHub(routeAudience = chatService::routeAudience),
     pushTokenService: PushTokenService = PushTokenService(ExposedPushTokenRepository()),
+    // Registered only when provided: the real server wires an Exposed-backed
+    // service, while tests may omit it to stay database-free.
+    serverNotificationService: ServerNotificationService? = null,
     chatPushNotifier: ChatPushNotifier = ChatPushNotifier(
         repository = ExposedPushTokenRepository(),
         pushSender = NoopPushSender(),
         routeAudience = chatService::routeAudience,
         routeTitle = chatService::routeTitle,
+        notificationService = serverNotificationService,
     ),
     mediaService: MediaService = MediaService(
         repository = ExposedMediaRepository(),
@@ -140,6 +146,7 @@ fun Application.configureRouting(
                 friendRoutes(actualFriendService, profileService, inviteService, chatPushNotifier)
                 eventRoutes(eventService)
                 directMessageRoutes(directMessageService, profileService, chatPushNotifier)
+                serverNotificationService?.let { notificationRoutes(it) }
                 socialRoutes(socialService)
                 routeFeedbackRoutes(routeFeedbackService)
                 walkRoutes(walkService)

@@ -12,9 +12,12 @@ import com.walkingtogether.features.chat.InMemoryChatRepository
 import com.walkingtogether.features.invites.InMemoryInviteRepository
 import com.walkingtogether.features.invites.InviteRepository
 import com.walkingtogether.features.invites.InviteService
+import com.walkingtogether.features.events.EventService
 import com.walkingtogether.features.media.InMemoryMediaRepository
 import com.walkingtogether.features.media.MediaService
 import com.walkingtogether.features.media.MediaStorage
+import com.walkingtogether.features.messages.DirectMessageService
+import com.walkingtogether.features.notifications.ServerNotificationService
 import com.walkingtogether.features.participants.InMemoryParticipantRepository
 import com.walkingtogether.features.participants.ParticipantRepository
 import com.walkingtogether.features.participants.ParticipantService
@@ -29,6 +32,7 @@ import com.walkingtogether.features.push.PushSender
 import com.walkingtogether.features.push.PushTokenRepository
 import com.walkingtogether.features.routes.RouteRepository
 import com.walkingtogether.features.routes.RouteService
+import com.walkingtogether.features.friends.FriendService
 import com.walkingtogether.features.walks.WalkRepository
 import com.walkingtogether.features.walks.WalkService
 import com.walkingtogether.features.walks.WalkMapMatcher
@@ -98,6 +102,12 @@ fun ApplicationTestBuilder.installDomainApp(
         codeRepository = ExposedEmailCodeRepository(),
         emailSender = defaultEmailSender(),
     ),
+    friendService: FriendService? = null,
+    // Notification inbox is opt-in in tests too: pass an in-memory-backed service
+    // to exercise persistence, leave null to keep the push-only defaults.
+    notificationService: ServerNotificationService? = null,
+    directMessageService: DirectMessageService? = null,
+    eventService: EventService? = null,
 ) {
     application {
         configureHttp(
@@ -120,6 +130,10 @@ fun ApplicationTestBuilder.installDomainApp(
             chatHub = chatHub,
             pushTokenRepository = pushTokenRepository,
             pushSender = pushSender,
+            friendService = friendService,
+            serverNotificationService = notificationService,
+            directMessageService = directMessageService ?: DirectMessageService(),
+            eventService = eventService ?: EventService(),
             mediaService = mediaService,
             profileService = profileService,
             emailService = emailService,

@@ -2,6 +2,7 @@ package com.walkingtogether.features.participants
 
 import com.walkingtogether.core.http.requirePathId
 import com.walkingtogether.core.http.requireUserId
+import com.walkingtogether.features.notifications.NotificationType
 import com.walkingtogether.features.push.ChatPushNotifier
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.call
@@ -34,6 +35,8 @@ fun Route.participantRoutes(
                     actorId = userId,
                     title = "Новый участник",
                     body = "${outcome.response.userName} присоединился к маршруту",
+                    type = NotificationType.USER_JOINED,
+                    actorName = outcome.response.userName,
                 )
             }
             call.respond(
@@ -53,6 +56,8 @@ fun Route.participantRoutes(
                     actorId = userId,
                     title = "Участник вышел",
                     body = "${member.userName} покинул маршрут",
+                    type = NotificationType.USER_LEFT,
+                    actorName = member.userName,
                 )
             }
             call.respond(response)

@@ -92,6 +92,7 @@ fun Route.friendRoutes(
             recipientIds = friends.toSet(),
             actorName = actorName,
             code = outcome.invite.code,
+            actorId = userId,
         )
         call.respond(outcome.invite)
     }

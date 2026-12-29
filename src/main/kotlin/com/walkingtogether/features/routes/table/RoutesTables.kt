@@ -19,7 +19,7 @@ object RoutesTable : LongIdTable("routes", "id") {
     val type = varchar("type", 32).default("walking")
     val difficulty = varchar("difficulty", 16).default("easy")
     val startsAt = timestampWithTimeZone("starts_at").nullable()
-    val maxParticipants = integer("max_participants").default(10)
+    val maxParticipants = integer("max_participants").default(10_000)
     val currentParticipants = integer("current_participants").default(0)
     val status = varchar("status", 16).default("ACTIVE")
     val visibility = varchar("visibility", 16).default("PUBLIC")
