@@ -35,8 +35,10 @@ fun interface WalkMapMatcher {
 
 /**
  * Pure planning steps before an OSRM match request:
- *  • split the track where the raw geometry has a GPS break (same rules as the
- *    recorder/quality report: dt <= 0, pause > 60 s or impossible > 200 km/h);
+ *  • split the track where the raw geometry has a real GPS break (dt <= 0,
+ *    pause > 60 s with movement > 50 m, or impossible > 200 km/h). A
+ *    stationary pause (same place before and after) is bridged: otherwise a
+ *    stop for a minute paints a false hole in the road-matched track;
  *  • downsample a run to at most [MAX_POINTS_PER_REQUEST] points (60, below
  *    OSRM's default limit of 100 as a latency guard on our 1-vCPU server).
  *    Endpoints are always kept and the points are spread evenly over the run,
@@ -47,6 +49,8 @@ object WalkMapMatchingPlanner {
     const val MAX_POINTS_PER_REQUEST = 60
     private const val GAP_THRESHOLD_SECONDS = 60.0
     private const val JUMP_THRESHOLD_KMH = 200.0
+    /** Same rule as the Android renderer: a pause that ends within 50 m is staying put. */
+    private const val STATIONARY_BRIDGE_METERS = 50.0
 
     fun plan(points: List<WalkTrackPointRecord>): List<List<WalkTrackPointRecord>> {
         if (points.size < 2) return emptyList()
@@ -87,13 +91,14 @@ object WalkMapMatchingPlanner {
 
     private fun isBreak(previous: WalkTrackPointRecord, current: WalkTrackPointRecord): Boolean {
         val dtSeconds = Duration.between(previous.recordedAt, current.recordedAt).toMillis() / 1000.0
-        if (dtSeconds <= 0.0 || dtSeconds > GAP_THRESHOLD_SECONDS) return true
+        if (dtSeconds <= 0.0) return true
         val meters = TrackQualityCalculator.greatCircleMeters(
             previous.latitude,
             previous.longitude,
             current.latitude,
             current.longitude,
         )
+        if (dtSeconds > GAP_THRESHOLD_SECONDS) return meters > STATIONARY_BRIDGE_METERS
         return meters / dtSeconds * 3.6 > JUMP_THRESHOLD_KMH
     }
 }

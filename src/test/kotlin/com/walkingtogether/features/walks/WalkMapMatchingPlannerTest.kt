@@ -30,19 +30,36 @@ class WalkMapMatchingPlannerTest {
     }
 
     @Test
-    fun `a pause over 60 seconds splits the track into separate runs`() {
+    fun `a moving gap over 60 seconds splits the track into separate runs`() {
         val runs = WalkMapMatchingPlanner.plan(
             listOf(
                 point(0, 0),
                 point(1, 10, longitude = 30.3001),
-                point(2, 80, longitude = 30.3002),
-                point(3, 90, longitude = 30.3003),
+                // 70 s later, ~0.0059 degrees east: clearly moved, not a pause.
+                point(2, 80, longitude = 30.3060),
+                point(3, 90, longitude = 30.3061),
             )
         )
 
         assertEquals(2, runs.size)
         assertEquals(listOf(0, 1), runs[0].map { it.seq })
         assertEquals(listOf(2, 3), runs[1].map { it.seq })
+    }
+
+    @Test
+    fun `a stationary pause over 60 seconds does not split the track`() {
+        val runs = WalkMapMatchingPlanner.plan(
+            listOf(
+                point(0, 0),
+                point(1, 10, longitude = 30.3001),
+                // Stood still for 70 s: both endpoints are within ~0.6 m.
+                point(2, 80, longitude = 30.30011),
+                point(3, 90, longitude = 30.3002),
+            )
+        )
+
+        assertEquals(1, runs.size)
+        assertEquals(listOf(0, 1, 2, 3), runs[0].map { it.seq })
     }
 
     @Test
