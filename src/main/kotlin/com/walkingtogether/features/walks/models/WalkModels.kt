@@ -37,6 +37,8 @@ data class TrackPointInput(
     val longitude: Double,
     val recordedAt: String? = null,
     val accuracy: Double? = null,
+    /** Optional explicit segment boundary; omitted or `null` means `false` (legacy clients). */
+    val startsNewSegment: Boolean? = null,
 )
 
 @Serializable
@@ -88,6 +90,8 @@ data class WalkTrackPointDto(
     val longitude: Double,
     val recordedAt: String? = null,
     val accuracy: Double? = null,
+    /** `true` on the first point of a segment explicitly started by the client; legacy rows are `false`. */
+    val startsNewSegment: Boolean = false,
 )
 
 @Serializable

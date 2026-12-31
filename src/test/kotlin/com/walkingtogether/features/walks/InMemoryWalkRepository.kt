@@ -85,6 +85,7 @@ class InMemoryWalkRepository : WalkRepository {
                     longitude = it.longitude,
                     recordedAt = it.recordedAt,
                     accuracy = it.accuracy,
+                    startsNewSegment = it.startsNewSegment,
                 )
             }
 

@@ -35,6 +35,8 @@ fun interface WalkMapMatcher {
 
 /**
  * Pure planning steps before an OSRM match request:
+ *  • split the track before every point explicitly marked with
+ *    `startsNewSegment = true` (a client-side recording segment boundary);
  *  • split the track where the raw geometry has a real GPS break (dt <= 0,
  *    pause > 60 s with movement > 50 m, or impossible > 200 km/h). A
  *    stationary pause (same place before and after) is bridged: otherwise a
@@ -89,7 +91,9 @@ object WalkMapMatchingPlanner {
         return result.distinct()
     }
 
+    /** Whether a new run must start at [current]; i.e. split *before* it. */
     private fun isBreak(previous: WalkTrackPointRecord, current: WalkTrackPointRecord): Boolean {
+        if (current.startsNewSegment) return true
         val dtSeconds = Duration.between(previous.recordedAt, current.recordedAt).toMillis() / 1000.0
         if (dtSeconds <= 0.0) return true
         val meters = TrackQualityCalculator.greatCircleMeters(

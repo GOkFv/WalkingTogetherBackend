@@ -157,7 +157,7 @@ class WalkService(
                 "Map matching is temporarily unavailable",
             )
             val cacheKey = points.joinToString("|") {
-                "${it.seq}:${it.latitude}:${it.longitude}:${it.recordedAt.toInstant().toEpochMilli()}:${it.accuracy}"
+                "${it.seq}:${it.latitude}:${it.longitude}:${it.recordedAt.toInstant().toEpochMilli()}:${it.accuracy}:${it.startsNewSegment}"
             }
             matchedTrackCache.get(id, cacheKey)?.let { return@withContext it }
             val runs = ArrayList<MapMatchRun>()
@@ -283,4 +283,5 @@ internal fun WalkTrackPointRecord.toDto(): WalkTrackPointDto = WalkTrackPointDto
     longitude = longitude,
     recordedAt = recordedAt.toString(),
     accuracy = accuracy,
+    startsNewSegment = startsNewSegment,
 )

@@ -76,6 +76,22 @@ class WalkValidationTest {
     }
 
     @Test
+    fun `batch keeps explicit segment boundaries and defaults legacy points to false`() {
+        val points = WalkValidation.validateBatch(
+            listOf(
+                // Legacy client payload: no startsNewSegment field.
+                TrackPointInput(seq = 0, latitude = 0.0, longitude = 0.0),
+                TrackPointInput(seq = 1, latitude = 0.0, longitude = 0.0, startsNewSegment = true),
+                TrackPointInput(seq = 2, latitude = 0.0, longitude = 0.0, startsNewSegment = false),
+                TrackPointInput(seq = 3, latitude = 0.0, longitude = 0.0, startsNewSegment = null),
+            ),
+            now,
+        )
+
+        assertEquals(listOf(false, true, false, false), points.map { it.startsNewSegment })
+    }
+
+    @Test
     fun `accuracy must be non negative and bounded`() {
         assertEquals(5.0, WalkValidation.validateBatch(
             listOf(TrackPointInput(seq = 0, latitude = 0.0, longitude = 0.0, accuracy = 5.0)),

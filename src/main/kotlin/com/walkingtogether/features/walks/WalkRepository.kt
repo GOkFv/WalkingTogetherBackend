@@ -50,6 +50,8 @@ data class WalkTrackPointRecord(
     val longitude: Double,
     val recordedAt: OffsetDateTime,
     val accuracy: Double?,
+    /** `true` on the first point of a segment explicitly started by the client. */
+    val startsNewSegment: Boolean = false,
 )
 
 /**
@@ -144,6 +146,7 @@ class ExposedWalkRepository : WalkRepository {
                     it[WalkTrackPointsTable.longitude] = point.longitude
                     it[WalkTrackPointsTable.recordedAt] = point.recordedAt
                     it[WalkTrackPointsTable.accuracy] = point.accuracy
+                    it[WalkTrackPointsTable.startsNewSegment] = point.startsNewSegment
                     it[WalkTrackPointsTable.createdAt] = now
                 }.insertedCount > 0
             }
@@ -197,6 +200,7 @@ class ExposedWalkRepository : WalkRepository {
                     longitude = row[WalkTrackPointsTable.longitude],
                     recordedAt = row[WalkTrackPointsTable.recordedAt],
                     accuracy = row[WalkTrackPointsTable.accuracy],
+                    startsNewSegment = row[WalkTrackPointsTable.startsNewSegment],
                 )
             }
     }

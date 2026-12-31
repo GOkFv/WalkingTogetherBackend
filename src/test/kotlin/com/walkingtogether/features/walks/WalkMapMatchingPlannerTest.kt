@@ -15,12 +15,14 @@ class WalkMapMatchingPlannerTest {
         latitude: Double = 59.9,
         longitude: Double = 30.3,
         accuracy: Double? = null,
+        startsNewSegment: Boolean = false,
     ) = WalkTrackPointRecord(
         seq = seq,
         latitude = latitude,
         longitude = longitude,
         recordedAt = t0.plusSeconds(seconds),
         accuracy = accuracy,
+        startsNewSegment = startsNewSegment,
     )
 
     @Test
@@ -76,6 +78,105 @@ class WalkMapMatchingPlannerTest {
         // The isolated first point cannot be matched and is skipped.
         assertEquals(1, runs.size)
         assertEquals(listOf(1, 2), runs[0].map { it.seq })
+    }
+
+    @Test
+    fun `explicit segment boundary splits the track before the marked point`() {
+        val runs = WalkMapMatchingPlanner.plan(
+            listOf(
+                point(0, 0),
+                point(1, 10, latitude = 59.9001),
+                point(2, 20, latitude = 59.9002, startsNewSegment = true),
+                point(3, 30, latitude = 59.9003),
+            )
+        )
+
+        assertEquals(2, runs.size)
+        assertEquals(listOf(0, 1), runs[0].map { it.seq })
+        assertEquals(listOf(2, 3), runs[1].map { it.seq })
+    }
+
+    @Test
+    fun `legacy points with startsNewSegment false keep a single run`() {
+        val runs = WalkMapMatchingPlanner.plan(
+            listOf(
+                point(0, 0, startsNewSegment = false),
+                point(1, 10, latitude = 59.9001, startsNewSegment = false),
+                point(2, 20, latitude = 59.9002, startsNewSegment = false),
+            )
+        )
+
+        assertEquals(1, runs.size)
+        assertEquals(listOf(0, 1, 2), runs.single().map { it.seq })
+    }
+
+    @Test
+    fun `first point marked as a segment start does not create an empty leading run`() {
+        val runs = WalkMapMatchingPlanner.plan(
+            listOf(
+                point(0, 0, startsNewSegment = true),
+                point(1, 10, latitude = 59.9001),
+                point(2, 20, latitude = 59.9002),
+            )
+        )
+
+        assertEquals(1, runs.size)
+        assertEquals(listOf(0, 1, 2), runs.single().map { it.seq })
+    }
+
+    @Test
+    fun `boundary on the second point drops the isolated first run`() {
+        val runs = WalkMapMatchingPlanner.plan(
+            listOf(
+                point(0, 0),
+                point(1, 10, latitude = 59.9001, startsNewSegment = true),
+                point(2, 20, latitude = 59.9002),
+            )
+        )
+
+        // A one-point run cannot be matched; the marked point starts the next run.
+        assertEquals(1, runs.size)
+        assertEquals(listOf(1, 2), runs.single().map { it.seq })
+    }
+
+    @Test
+    fun `explicit boundary still combines with the pause and jump rules`() {
+        val runs = WalkMapMatchingPlanner.plan(
+            listOf(
+                point(0, 0),
+                point(1, 10, longitude = 30.3001),
+                // Explicit boundary plus a moving 70 s gap: still a single split.
+                point(2, 80, longitude = 30.3060, startsNewSegment = true),
+                point(3, 90, longitude = 30.3061),
+                // Stationary pause (>60 s, within 50 m) stays bridged by default.
+                point(4, 160, longitude = 30.30611),
+            )
+        )
+
+        assertEquals(2, runs.size)
+        assertEquals(listOf(0, 1), runs[0].map { it.seq })
+        assertEquals(listOf(2, 3, 4), runs[1].map { it.seq })
+    }
+
+    @Test
+    fun `each explicit segment is sampled independently within the OSRM limit`() {
+        val points = (0 until 240).map { index ->
+            point(
+                seq = index,
+                seconds = index * 5L,
+                latitude = 59.9 + index * 0.00001,
+                startsNewSegment = index == 120,
+            )
+        }
+
+        val runs = WalkMapMatchingPlanner.plan(points)
+
+        assertEquals(2, runs.size)
+        assertEquals(60, runs[0].size)
+        assertEquals(60, runs[1].size)
+        assertEquals(listOf(0, 119), listOf(runs[0].first().seq, runs[0].last().seq))
+        assertEquals(listOf(120, 239), listOf(runs[1].first().seq, runs[1].last().seq))
+        assertTrue(runs.all { it.size <= WalkMapMatchingPlanner.MAX_POINTS_PER_REQUEST })
     }
 
     @Test

@@ -35,6 +35,8 @@ object WalkTrackPointsTable : LongIdTable("walk_track_points", "id") {
     val longitude = double("longitude")
     val recordedAt = timestampWithTimeZone("recorded_at")
     val accuracy = double("accuracy").nullable()
+    /** Explicit recording-segment boundary from the client (V35); legacy rows are `false`. */
+    val startsNewSegment = bool("starts_new_segment").default(false)
     val createdAt = timestampWithTimeZone("created_at")
 
     init {

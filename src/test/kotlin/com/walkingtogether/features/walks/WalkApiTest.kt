@@ -2,6 +2,7 @@ package com.walkingtogether.features.walks
 
 import com.walkingtogether.features.array
 import com.walkingtogether.features.bearer
+import com.walkingtogether.features.bool
 import com.walkingtogether.features.decimal
 import com.walkingtogether.features.domainJwtService
 import com.walkingtogether.features.installDomainApp
@@ -447,6 +448,100 @@ class WalkApiTest {
         assertEquals(5.0, items[0].jsonObject.decimal("accuracy"))
         assertTrue(items[1].jsonObject.text("recordedAt").isNotEmpty())
         assertTrue(!items[1].jsonObject.containsKey("accuracy"))
+    }
+
+    @Test
+    fun `track points store explicit segment boundaries and serialize false for legacy points`() =
+        testApplication {
+            installApp()
+            val id = client.startWalk()
+
+            val upload = client.post("/api/v1/walks/$id/track-points:batch") {
+                bearer(aliceToken)
+                contentType(ContentType.Application.Json)
+                setBody(
+                    """
+                    {"points":[
+                      {"seq":0,"latitude":55.750,"longitude":37.610,"recordedAt":"2026-05-01T09:00:00Z"},
+                      {"seq":1,"latitude":55.751,"longitude":37.611,"recordedAt":"2026-05-01T09:00:10Z","startsNewSegment":true},
+                      {"seq":2,"latitude":55.752,"longitude":37.612,"recordedAt":"2026-05-01T09:00:20Z","startsNewSegment":false},
+                      {"seq":3,"latitude":55.753,"longitude":37.613,"recordedAt":"2026-05-01T09:00:30Z","startsNewSegment":null}
+                    ]}
+                    """.trimIndent(),
+                )
+            }
+            assertEquals(HttpStatusCode.OK, upload.status, upload.bodyAsText())
+            assertEquals(4L, jsonOf(upload.bodyAsText()).number("inserted"))
+
+            val response = client.get("/api/v1/walks/$id/track-points") { bearer(aliceToken) }
+            assertEquals(HttpStatusCode.OK, response.status, response.bodyAsText())
+            val items = jsonOf(response.bodyAsText()).array("items")
+            assertEquals(4, items.size)
+            // Present as a JSON boolean on every point, including legacy rows/clients.
+            assertTrue(items.all { it.jsonObject.containsKey("startsNewSegment") })
+            assertEquals(
+                listOf(false, true, false, false),
+                items.map { it.jsonObject.bool("startsNewSegment") },
+            )
+            assertEquals(listOf(0L, 1L, 2L, 3L), items.map { it.jsonObject.number("seq") })
+        }
+
+    @Test
+    fun `matched track splits runs before an explicitly marked segment start`() = testApplication {
+        val seen = mutableListOf<List<MapMatchInputPoint>>()
+        val fakeMatcher = WalkMapMatcher { points ->
+            seen += points
+            listOf(
+                MapMatchRun(
+                    samples = points.map {
+                        MapMatchSample(
+                            latitude = it.latitude,
+                            longitude = it.longitude,
+                            timeMillis = it.timeMillis,
+                        )
+                    },
+                    confidence = 0.9,
+                )
+            )
+        }
+        installApp(walkMapMatcher = fakeMatcher)
+        val id = client.startWalk()
+        val upload = client.post("/api/v1/walks/$id/track-points:batch") {
+            bearer(aliceToken)
+            contentType(ContentType.Application.Json)
+            setBody(
+                """
+                {"points":[
+                  {"seq":0,"latitude":55.7500,"longitude":37.6100,"recordedAt":"2026-05-01T09:00:00Z"},
+                  {"seq":1,"latitude":55.7501,"longitude":37.6101,"recordedAt":"2026-05-01T09:00:10Z"},
+                  {"seq":2,"latitude":55.7502,"longitude":37.6102,"recordedAt":"2026-05-01T09:00:20Z","startsNewSegment":true},
+                  {"seq":3,"latitude":55.7503,"longitude":37.6103,"recordedAt":"2026-05-01T09:00:30Z"}
+                ]}
+                """.trimIndent(),
+            )
+        }
+        assertEquals(HttpStatusCode.OK, upload.status, upload.bodyAsText())
+
+        val response = client.get("/api/v1/walks/$id/matched-track") { bearer(aliceToken) }
+        assertEquals(HttpStatusCode.OK, response.status, response.bodyAsText())
+        val json = jsonOf(response.bodyAsText())
+        assertEquals(4L, json.number("sourcePointCount"))
+        val runs = json.array("runs")
+        assertEquals(2, runs.size)
+        assertEquals(2, runs[0].jsonObject.array("samples").size)
+        assertEquals(2, runs[1].jsonObject.array("samples").size)
+
+        // Without the explicit boundary this smooth track would be a single OSRM request.
+        assertEquals(2, seen.size)
+        assertEquals(listOf(2, 2), seen.map { it.size })
+        assertEquals(
+            Instant.parse("2026-05-01T09:00:00Z").toEpochMilli(),
+            seen[0].first().timeMillis,
+        )
+        assertEquals(
+            Instant.parse("2026-05-01T09:00:20Z").toEpochMilli(),
+            seen[1].first().timeMillis,
+        )
     }
 
     @Test

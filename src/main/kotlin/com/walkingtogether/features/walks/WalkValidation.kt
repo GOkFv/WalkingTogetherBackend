@@ -32,6 +32,8 @@ data class NewTrackPoint(
     val longitude: Double,
     val recordedAt: OffsetDateTime,
     val accuracy: Double?,
+    /** Explicit segment boundary; `false` for legacy points/clients. */
+    val startsNewSegment: Boolean = false,
 )
 
 /** Validated pagination for walk history. */
@@ -85,6 +87,7 @@ object WalkValidation {
                 longitude = InputValidation.longitude(point.longitude),
                 recordedAt = point.recordedAt?.let { InputValidation.dateTime(it, "recordedAt") } ?: now,
                 accuracy = InputValidation.accuracy(point.accuracy),
+                startsNewSegment = point.startsNewSegment ?: false,
             )
         }
     }

@@ -9,6 +9,9 @@ import com.walkingtogether.features.messages.ExposedDirectMessageRepository
 import com.walkingtogether.features.notifications.ExposedServerNotificationRepository
 import com.walkingtogether.features.notifications.NewServerNotification
 import com.walkingtogether.features.notifications.NotificationType
+import com.walkingtogether.features.walks.ExposedWalkRepository
+import com.walkingtogether.features.walks.NewTrackPoint
+import com.walkingtogether.features.walks.NewWalk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -77,7 +80,7 @@ class PostgresIntegrationTest {
                     "SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank DESC LIMIT 1"
                 ).use { rs ->
                     assertTrue(rs.next())
-                    assertEquals("34", rs.getString(1))
+                    assertEquals("35", rs.getString(1))
                 }
                 st.executeQuery(
                     "SELECT count(*) FROM flyway_schema_history WHERE success = false"
@@ -147,8 +150,115 @@ class PostgresIntegrationTest {
                     assertTrue(definition.contains("FRIEND_REQUEST"), definition)
                     assertTrue(definition.contains("FRIEND_ACCEPTED"), definition)
                 }
+                // V35: explicit recording-segment boundary, non-null and FALSE for existing rows.
+                st.executeQuery(
+                    "SELECT data_type, is_nullable, column_default FROM information_schema.columns " +
+                        "WHERE table_schema='public' AND table_name='walk_track_points' " +
+                        "AND column_name='starts_new_segment'"
+                ).use { rs ->
+                    assertTrue(rs.next(), "walk_track_points.starts_new_segment missing")
+                    assertEquals("boolean", rs.getString(1))
+                    assertEquals("NO", rs.getString(2))
+                    assertEquals("false", rs.getString(3))
+                }
             }
         }
+    }
+
+    @Test
+    fun `walk track points round-trip explicit segment boundaries on postgres`() {
+        val url = System.getenv("POSTGRES_TEST_DB_URL")?.trim().orEmpty()
+        assumeTrue("POSTGRES_TEST_DB_URL is not set — skipping PostgreSQL integration test", url.isNotEmpty())
+        val user = System.getenv("POSTGRES_TEST_DB_USER")?.trim().orEmpty()
+        val password = System.getenv("POSTGRES_TEST_DB_PASSWORD").orEmpty()
+
+        Flyway.configure()
+            .dataSource(url, user, password)
+            .locations("classpath:db/migration")
+            .load()
+            .migrate()
+
+        Database.connect(url, driver = "org.postgresql.Driver", user = user, password = password)
+        val now = OffsetDateTime.now(ZoneOffset.UTC)
+        val suffix = UUID.randomUUID().toString().replace("-", "").take(8)
+        val ownerId = insertUser(url, user, password, "walk-owner-$suffix")
+        val repository = ExposedWalkRepository()
+        val walk = runBlocking {
+            repository.create(
+                ownerId,
+                NewWalk(
+                    clientId = null,
+                    routeId = null,
+                    mode = "WALK",
+                    title = "Segments $suffix",
+                    startedAt = now,
+                ),
+            )
+        }
+
+        val inserted = runBlocking {
+            repository.insertTrackPoints(
+                walk.id,
+                listOf(
+                    NewTrackPoint(
+                        seq = 0,
+                        latitude = 59.9,
+                        longitude = 30.3,
+                        recordedAt = now,
+                        accuracy = 5.0,
+                    ),
+                    NewTrackPoint(
+                        seq = 1,
+                        latitude = 59.9001,
+                        longitude = 30.3001,
+                        recordedAt = now.plusSeconds(10),
+                        accuracy = 5.0,
+                    ),
+                    NewTrackPoint(
+                        seq = 2,
+                        latitude = 59.9002,
+                        longitude = 30.3002,
+                        recordedAt = now.plusSeconds(20),
+                        accuracy = 8.0,
+                        startsNewSegment = true,
+                    ),
+                    NewTrackPoint(
+                        seq = 3,
+                        latitude = 59.9003,
+                        longitude = 30.3003,
+                        recordedAt = now.plusSeconds(30),
+                        accuracy = null,
+                    ),
+                ),
+            )
+        }
+        assertEquals(4, inserted)
+
+        val stored = runBlocking { repository.listTrackPoints(walk.id) }
+        assertEquals(listOf(0, 1, 2, 3), stored.map { it.seq })
+        assertEquals(listOf(false, false, true, false), stored.map { it.startsNewSegment })
+        assertEquals(listOf(5.0, 5.0, 8.0, null), stored.map { it.accuracy })
+        assertEquals(59.9002, stored[2].latitude, 1e-9)
+
+        // A legacy write that omits the column still gets FALSE from the DB default.
+        DriverManager.getConnection(url, user, password).use { connection ->
+            connection.prepareStatement(
+                "INSERT INTO walk_track_points (walk_id, seq, latitude, longitude, recorded_at) " +
+                    "VALUES (?, ?, ?, ?, ?)"
+            ).use { statement ->
+                statement.setLong(1, walk.id)
+                statement.setInt(2, 4)
+                statement.setDouble(3, 59.9004)
+                statement.setDouble(4, 30.3004)
+                statement.setObject(5, now.plusSeconds(40))
+                statement.executeUpdate()
+            }
+        }
+        val afterLegacy = runBlocking { repository.listTrackPoints(walk.id) }
+        assertEquals(
+            listOf(false, false, true, false, false),
+            afterLegacy.map { it.startsNewSegment },
+        )
     }
 
     @Test
